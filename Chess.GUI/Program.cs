@@ -14,6 +14,14 @@ using System.Numerics;
 // GUI's runs redirect to a log. AppShell's CrashTrace, shared with the iOS and Android heads.
 CrashTrace.Install(text => Console.Error.WriteLine($"[chess] {text}"));
 
+// CHESS_UI_LOG=1: the UI trace (Chess.Lib.UI.UiTrace) on stderr. Input as each thread sees it, what each change asks
+// to repaint, and what each frame repainted, with a STALE line wherever a frame repainted only part of the surface and
+// missed where the drag ghost was or is.
+if (Environment.GetEnvironmentVariable("CHESS_UI_LOG") is "1" or "true")
+{
+    UiTrace.Sink = Console.Error.WriteLine;
+}
+
 // ---- Before any window exists: the two jobs that must not open one. --------------------------
 
 // Registering the scheme is an explicit action with an explicit result, never a silent write on first
@@ -94,11 +102,14 @@ GameInbox.MigrateLegacySave(dataDir, TimeProvider.System.GetUtcNow());
 // Where a copied reply link points. The web app, deliberately — see CopyReplyLink.
 const string LinkShareBaseUrl = "https://sebgod.github.io/chess/";
 
-var player = new HumanPlayer();
 var bus = new SignalBus();
 
 var cts = new CancellationTokenSource();
 PixelGameDisplay<VulkanContext>? display = null;
+
+// Every input event is stamped with the game on screen as it arrives (this thread), so the game thread applies it
+// only to the board it was made on.
+var player = new WindowInputPlayer(() => display is { HasGameUI: true } shown ? shown.UI.Game : null);
 
 // The display draws a "▶ Start" chip in its history header whenever GameUI is in setup mode, and
 // that is every PIXEL host — not just the touch one it was added for. The desktop never subscribed,
@@ -155,7 +166,8 @@ bool CanContinue() => GameInbox.Load(dataDir).Count > 0;
 // dropped: an empty game is skipped, and a finished one deletes any stale save (game over).
 void SaveCurrentGame()
 {
-    if (display is null) return;
+    // No board yet means a game that is still starting: nothing has been played to save.
+    if (display is not { HasGameUI: true }) return;
     if (currentGameIsNetwork) return; // LAN games aren't resumable — never persist them
     var g = display.UI.Game;
     if (g.PlyCount == 0) return;
@@ -222,6 +234,23 @@ var handoffArrived = false;
 // status ("Black to move") for the rest of the game, because StatusOverride wins unconditionally.
 var statusPly = -1;
 
+// Whether the frame the loop is about to draw is owed to nothing but the redraw check's own answers and pointer
+// moves a handler took: no expose, resize, key, press or request, none of which the display hears about. Only such
+// a frame may be narrowed to what the display says changed (OnBeforeFrame). Read in CheckNeedsRedraw because the
+// loop clears what it is read from before OnBeforeFrame runs; the loop asks the check in every pass that draws,
+// after that pass's events, so the reading is the frame's.
+var frameOwedToDisplayAlone = false;
+// What the renderer made of it, for the inspector's state: frames repainted in part and whole, and the last region;
+// and how many frames this host declared narrow (one declared narrow is still repainted whole on a swapchain image
+// that a whole frame since its last turn has marked).
+long framesPartial = 0, framesWhole = 0, framesDeclaredNarrow = 0;
+// The region the frame being drawn was declared with (null: whole), for the trace's check against the drag ghost.
+RectF32? declaredRegion = null;
+// When the redraw check was last asked, for the trace's stall line: the loop asks it about once a refresh, idle or
+// not, so a long gap means the render thread was busy or blocked and pumped no input meanwhile.
+long lastRedrawCheck = 0;
+var lastFrameRepaint = "whole";
+
 // Builds the display and the loop for ONE game and starts it. Extracted because there are now two
 // ways in: the wizard's dispatch below, and a link, which has no wizard to come through at all.
 void StartGame(GameMode gameMode, Side computerSide, Side sideToMove, Difficulty difficulty,
@@ -246,15 +275,22 @@ void StartGame(GameMode gameMode, Side computerSide, Side sideToMove, Difficulty
     // — no chess-engine process is spawned — and the session arms the one-local-move gate itself.
     // Continue resumes one too: GameStore already persists the mode and the correspondent's colour,
     // which is all a link game is.
+    var gameDisplay = display;
     var gameLoop = new GameLoop(
         TimeProvider.System,
-        () => display,
+        () => gameDisplay,
         () => player,
         (cs, tp) => new UciPlayer(UciPlayer.DefaultEnginePath, cs, tp, difficulty)
     );
 
-    gameTask = gameLoop.RunAsync(gameMode, computerSide, sideToMove, cts.Token, resumeGame);
+    gameTask = RunOffTheRenderThread(() => gameLoop.RunAsync(gameMode, computerSide, sideToMove, cts.Token, resumeGame));
 }
+
+// A game loop runs on the calling thread until its first real await: building the session, launching the engine process
+// and sending it its first command. Called from OnRender, the first game of a run froze the window for 592 ms (frame.slow)
+// with every click and key held behind it. So the loop starts on the pool. The board shows as soon as the session hands
+// the display its game, the loop's first step there; until then the display has no board and the host reports "starting".
+static Task<bool> RunOffTheRenderThread(Func<Task<bool>> run) => Task.Run(run);
 
 // Resumes a saved game, from the picker or from Esc on the menu's first step. The entry carries everything the loop
 // needs: the replayed game, whose colour the other player has, and the mode it was started in. A resumed custom game
@@ -532,10 +568,27 @@ var loop = new SdlEventLoop(sdlWindow, renderer)
     // build). Activating the window is what lets the render resume and the payload be applied.
     CheckNeedsRedraw = () =>
     {
+        if (UiTrace.Enabled)
+        {
+            var checkedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (lastRedrawCheck != 0
+                && System.Diagnostics.Stopwatch.GetElapsedTime(lastRedrawCheck, checkedAt).TotalMilliseconds is var gap
+                && gap > 100)
+            {
+                UiTrace.Write($"loop: the redraw check went unasked for {gap:F0} ms");
+            }
+            lastRedrawCheck = checkedAt;
+        }
+
+        // Before this check's own answer arms anything: a frame owed to nothing yet, or to checks and moves alone.
+        frameOwedToDisplayAlone = redrawTarget is { } owner
+            && (!owner.RedrawPending || owner.RedrawPendingForCheckAndPointerMovesAlone);
+
         // TryDequeue is the gate's only reader -- there is no HasPending -- so this has to take the
         // payload and stash it rather than peek and leave it for the render.
         if (instanceGate is not null && instanceGate.TryDequeue(out var handoff))
         {
+            frameOwedToDisplayAlone = false; // a link changes what is on screen; the display knows nothing of it
             if (GameLinkCodec.TryDecode(handoff.Payload, out var handed, out var handoffError)
                 is GameLinkResult.Ok)
             {
@@ -561,8 +614,58 @@ var loop = new SdlEventLoop(sdlWindow, renderer)
             || lobby is not null || picker is not null;
     },
 
+    // Frame damage (SdlVulkan.Renderer 7.25), and with it the incremental present (7.121): a game frame owed to the
+    // display alone repaints the rectangle the display says changed, and every other frame (the menu's, the lobby's,
+    // a resize's, a key's) repaints whole. Declared on every frame, whole ones included: once a frame names a
+    // rectangle the renderer keeps it per swapchain image, and a frame that declared nothing would be narrowed to a
+    // rectangle from the past.
+    OnBeforeFrame = () =>
+    {
+        var narrow = frameOwedToDisplayAlone;
+        frameOwedToDisplayAlone = false;
+
+        // Retire a transient host message once the game has moved past the ply it belonged to. Here rather than in
+        // OnRender, so the frame's damage is decided on the status line it will paint.
+        if (display is { HasGameUI: true, StatusOverride: not null } && display.UI.Game.PlyCount != statusPly)
+        {
+            display.StatusOverride = null;
+        }
+
+        // Taken whatever this frame turns out to be, so a whole frame forgets what it covered too.
+        var region = display?.TakeFrameDamage();
+        if (narrow && region is { } r && renderer.ContentTransform.IsIdentity)
+        {
+            renderer.AddFrameDamage(r.X, r.Y, r.Width, r.Height);
+            framesDeclaredNarrow++;
+            declaredRegion = r;
+        }
+        else
+        {
+            renderer.MarkFullFrameDamage();
+            declaredRegion = null;
+        }
+
+        if (UiTrace.Enabled)
+        {
+            UiTrace.Write($"frame {framesPartial + framesWhole + 1}: owed to the display alone {narrow}, "
+                + $"declared {(declaredRegion is { } d ? UiTrace.Describe(d) : "whole")}");
+        }
+    },
+
     OnRender = () =>
     {
+        if (renderer.LastFrameWasPartial)
+        {
+            framesPartial++;
+            var region = renderer.Context.LastFrameRegion;
+            lastFrameRepaint = $"{region.offset.x},{region.offset.y} {region.extent.width}x{region.extent.height}";
+        }
+        else
+        {
+            framesWhole++;
+            lastFrameRepaint = "whole";
+        }
+
         // A link that arrived from another instance, stashed by the drain above.
         if (handoffArrived)
         {
@@ -600,13 +703,32 @@ var loop = new SdlEventLoop(sdlWindow, renderer)
 
         if (display is not null)
         {
-            // Retire a transient host message once the game has moved past the ply it belonged to.
-            if (display is { HasGameUI: true, StatusOverride: not null } && display.UI.Game.PlyCount != statusPly)
+            // A partial frame keeps the last frame's pixels rather than clearing them, so the background the clear
+            // would have laid (the display paints none under its margins) goes down here, inside the damage scissor.
+            if (renderer.LastFrameWasPartial)
             {
-                display.StatusOverride = null;
+                renderer.FillRectangle(
+                    new RectInt(new PointInt((int)renderer.Width, (int)renderer.Height), new PointInt(0, 0)),
+                    PixelGameDisplay<VulkanContext>.Background);
             }
 
+            var ghostBefore = display.DrawnGhost;
             display.Render();
+
+            if (UiTrace.Enabled)
+            {
+                var ghostAfter = display.DrawnGhost;
+                UiTrace.Write($"frame {framesPartial + framesWhole}: repainted {lastFrameRepaint}, "
+                    + $"ghost {UiTrace.Describe(ghostBefore)} -> {UiTrace.Describe(ghostAfter)}");
+                // Every change has to be declared by the frame it shows in: where the ghost was, and where it is now.
+                if (renderer.LastFrameWasPartial && ghostBefore != ghostAfter && declaredRegion is { } declared)
+                {
+                    if (ghostBefore is { } was && !UiTrace.Covers(declared, was))
+                        UiTrace.Write($"STALE ghost left at {UiTrace.Describe(was)}, outside declared {UiTrace.Describe(declared)}");
+                    if (ghostAfter is { } now && !UiTrace.Covers(declared, now))
+                        UiTrace.Write($"STALE ghost drawn at {UiTrace.Describe(now)}, outside declared {UiTrace.Describe(declared)}");
+                }
+            }
         }
         else if (menu is { IsComplete: false })
         {
@@ -626,14 +748,14 @@ var loop = new SdlEventLoop(sdlWindow, renderer)
 
                 currentGameIsNetwork = true;
                 DropBackdrop();
-                display = new PixelGameDisplay<VulkanContext>(renderer) { Bus = bus, SetupStartRequested = FinishSetup };
+                var netDisplay = display = new PixelGameDisplay<VulkanContext>(renderer) { Bus = bus, SetupStartRequested = FinishSetup };
 
                 var (netLoop, computerSide, sideToMove) =
-                    NetworkGame.CreateLoop(TimeProvider.System, () => display, () => player, session);
+                    NetworkGame.CreateLoop(TimeProvider.System, () => netDisplay, () => player, session);
                 currentComputerSide = computerSide;
                 currentGameMode = netMode;
 
-                gameTask = netLoop.RunAsync(netMode, computerSide, sideToMove, cts.Token);
+                gameTask = RunOffTheRenderThread(() => netLoop.RunAsync(netMode, computerSide, sideToMove, cts.Token));
             }
             else if (lobby.IsAborted)
             {
@@ -764,10 +886,17 @@ using var inspector = DebugInspector.Attach(loop, new DebugInspectorOptions
     AppState = s =>
     {
         s.Set("screen",
-            display is not null ? "game"
+            display is { HasGameUI: true } ? "game"
+            // A game starts on the pool (RunOffTheRenderThread), so the display can be up a moment before its board.
+            : display is not null ? "starting"
             : lobby is not null ? "lobby"
             : picker is not null ? "picker"
             : "menu");
+        // Frame damage: how many frames the renderer repainted in part, how many whole, and what the last one repainted.
+        s.Set("framesPartial", framesPartial);
+        s.Set("framesWhole", framesWhole);
+        s.Set("framesDeclaredNarrow", framesDeclaredNarrow);
+        s.Set("lastFrameRepaint", lastFrameRepaint);
         if (picker is not null)
         {
             s.Set("pickerRows", picker.RowCount);
@@ -777,7 +906,7 @@ using var inspector = DebugInspector.Attach(loop, new DebugInspectorOptions
             s.Set("lobbyState", lobby.State.ToString());
             s.Set("peers", string.Join(", ", lobby.Peers.Select(p => p.Label)));
         }
-        if (display is not null)
+        if (display is { HasGameUI: true })
         {
             var g = display.UI.Game;
             s.Set("sideToMove", g.CurrentSide.ToString());

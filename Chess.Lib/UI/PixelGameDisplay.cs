@@ -64,6 +64,16 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
     private volatile bool _hasPendingUpdate;
     private Game? _game;
 
+    // What changed since the last frame, for a host that repaints only that (TakeFrameDamage). Written by
+    // RenderMove on the game thread and by the pointer handlers on the render thread, taken on the render
+    // thread, hence the lock. Full until the first frame is taken: nothing is on screen yet.
+    private readonly Lock _damageLock = new();
+    private bool _damageFull = true;
+    private RectInt? _damage;
+    // The chrome the last frame was decided on. GameUI's rects cover the board alone, so a frame whose
+    // chrome differs is repainted whole, whatever the rects said.
+    private ChromeState? _decidedChrome;
+
     // History-panel scroll model (DIR.Lib 6.15). Owned by the display and mutated ONLY on the
     // render/event thread (SetExtent in Render, HandleHistoryPointer/PageHistory from the host's
     // pointer/key dispatch) — never from the game thread, so it needs no queue funnel. Bottom anchor
@@ -122,7 +132,7 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
             _safeAreaInsets = value;
             if (_gameUI is not null)
                 OnResize((int)Renderer.Width, (int)Renderer.Height);
-            _hasPendingUpdate = true;
+            Invalidate("SafeAreaInsets");
         }
     }
 
@@ -150,7 +160,7 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
             _mirrorChrome = value;
             if (_gameUI is not null)
                 OnResize((int)Renderer.Width, (int)Renderer.Height);
-            _hasPendingUpdate = true;
+            Invalidate("MirrorChrome");
         }
     }
 
@@ -221,13 +231,131 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
         }
     }
 
-    public void RenderInitial(Game game) { _game = game; _hasPendingUpdate = true; }
+    public void RenderInitial(Game game) { _game = game; Invalidate("RenderInitial"); }
 
     public void RenderMove(Game game, UIResponse response, ImmutableArray<RectInt> clipRects)
     {
         _game = game;
+        // Only a refresh of the board alone narrows to GameUI's rects. IsUpdate, a palette or a promotion
+        // say the chrome changed too (status bar, history, captured trays), which the rects do not cover;
+        // the terminal draws the same line (ConsoleGameDisplayBase.RenderMove).
+        if (response == UIResponse.NeedsRefresh) Invalidate(clipRects, "RenderMove NeedsRefresh");
+        else Invalidate($"RenderMove {response}");
+    }
+
+    /// <summary>Asks for a frame that repaints everything: the answer for any change the display cannot bound.</summary>
+    private void Invalidate(string why)
+    {
+        MarkDamageFull(why);
         _hasPendingUpdate = true;
     }
+
+    /// <summary>
+    /// Asks for a frame that repaints <paramref name="rects"/> (content pixels). None means everything, which
+    /// is what GameUI's empty rect list says.
+    /// </summary>
+    private void Invalidate(ImmutableArray<RectInt> rects, string why)
+    {
+        if (rects.IsDefaultOrEmpty)
+        {
+            Invalidate($"{why}, no rects");
+            return;
+        }
+
+        bool alreadyWhole;
+        lock (_damageLock)
+        {
+            alreadyWhole = _damageFull;
+            if (!_damageFull)
+            {
+                foreach (var rect in rects)
+                {
+                    var r = rect.Normalized();
+                    _damage = _damage is { } d ? d.Union(r) : r;
+                }
+            }
+        }
+        _hasPendingUpdate = true;
+        if (UiTrace.Enabled)
+            UiTrace.Write($"damage +{UiTrace.Describe(rects)} {why}{(alreadyWhole ? " (frame already whole)" : "")}");
+    }
+
+    private void MarkDamageFull(string why)
+    {
+        lock (_damageLock)
+        {
+            _damageFull = true;
+            _damage = null;
+        }
+        if (UiTrace.Enabled) UiTrace.Write($"damage +whole {why}");
+    }
+
+    /// <summary>
+    /// Where the drag ghost was drawn by the last <see cref="Render"/>, or null when none was. For a host's check that a
+    /// frame repainting only part of the surface covered where the ghost was and where it is.
+    /// </summary>
+    public RectInt? DrawnGhost { get; private set; }
+
+    /// <summary>
+    /// Takes what changed since the last frame: a rectangle in content pixels, or null when the frame must be
+    /// repainted whole. For a host that repaints only what changed (SdlVulkan.Renderer's frame damage). Call it
+    /// once for every frame drawn, on the render thread before <see cref="Render"/>, whether or not that frame is
+    /// narrowed: it also forgets what it returned.
+    ///
+    /// <para>Narrow only when every change since the last frame was one GameUI could bound on the board (a
+    /// selection, the drag ghost moving) and the chrome reads as it did when the last frame was decided.
+    /// Anything else is whole: a reset, a resize, a history scroll, a move (its response says the chrome
+    /// changed), a status line that changed under a plain refresh, or a frame nobody asked the display for.
+    /// The host still has to know the frame is owed to the display alone: an expose or a key press is not
+    /// something the display hears about.</para>
+    /// </summary>
+    public RectF32? TakeFrameDamage()
+    {
+        bool full;
+        RectInt? damage;
+        lock (_damageLock)
+        {
+            full = _damageFull;
+            damage = _damage;
+            _damageFull = false;
+            _damage = null;
+        }
+
+        ChromeState? chrome = _gameUI is { } ui ? CaptureChrome(ui) : null;
+        var previousChrome = _decidedChrome;
+        var chromeChanged = chrome != previousChrome;
+        _decidedChrome = chrome;
+
+        if (full || chromeChanged || chrome is null || damage is not { } region)
+        {
+            if (UiTrace.Enabled)
+            {
+                var why = full ? "requested"
+                    : chrome is null ? "no game"
+                    : chromeChanged ? $"chrome changed: {previousChrome} -> {chrome}"
+                    : "nothing asked";
+                UiTrace.Write($"take whole ({why})");
+            }
+            return null;
+        }
+
+        // Two pixels of slack all round: the rects are whole squares and ghost footprints, and an antialiased
+        // edge drawn there may reach past them. Repainting more than changed is always safe.
+        var r = region.Inflate(2);
+        var taken = new RectF32(r.UpperLeft.X, r.UpperLeft.Y, r.Width, r.Height);
+        if (UiTrace.Enabled) UiTrace.Write($"take {UiTrace.Describe(taken)}");
+        return taken;
+    }
+
+    /// <summary>What the chrome around the board, and the board's own overlays, are drawn from.</summary>
+    private readonly record struct ChromeState(
+        string Status, int PlyCount, GameUIMode Mode, int PlaybackPly, int HistoryOffset,
+        bool Keymap, bool Flipped, Position? PendingPlacement, Position? PendingPromotion, string? TopStrip);
+
+    private ChromeState CaptureChrome(GameUI ui) => new(
+        StatusOverride ?? ui.StatusLine(KeyboardHints), ui.Game.PlyCount, ui.Mode, ui.PlaybackPlyIndex,
+        _historyScroll.AtomOffset, ui.ShowingKeymap, ui.FlipBoard, ui.PendingPlacement, ui.PendingPromotion,
+        TopStripLabel);
 
     public void HandleResize(Game game) { }
 
@@ -244,12 +372,13 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
             leftOffset: (int)frame.Board.X,
             capturedLayout: frame.CapturedPieces);
         _gameUI.HistoryViewportRows = ComputeHistoryVisibleRows(frame.History.Height);
-        _hasPendingUpdate = true;
+        Invalidate("ResetGame");
     }
 
     public void OnResize(int width, int height)
     {
         if (_gameUI is null) return;
+        MarkDamageFull("OnResize");
 
         var frame = ArrangeFrame();
         _gameUI = _gameUI.Resize((uint)frame.Board.Width, (uint)frame.Board.Height,
@@ -291,6 +420,7 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
         // drew IS the clip. Bigger than the 8×8 grid (it includes the label margins), which is what
         // tells GameUI to render the chrome around the board too.
         _gameUI.Render<TSurface, Renderer<TSurface>>(Renderer, content);
+        DrawnGhost = _gameUI.PickedUp is not null ? _gameUI.GhostRect : null;
 
         RenderStatusBar(frame.Status);
         if (_safeAreaInsets.Top > 0)
@@ -585,23 +715,23 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
             case InputEvent.Scroll(_, var sx, var sy, _):
                 if (!_historyScroll.Viewport.Contains(sx, sy) || !_historyScroll.HandleInput(evt))
                     return false;
-                _hasPendingUpdate = true;
+                Invalidate("history wheel");
                 return true;
 
             case InputEvent.MouseDown(var dx, var dy, MouseButton.Left, _, _):
                 if (!PointInHistoryScrollBar(dx, dy)) return false;
                 _historyBarDrag = _historyScroll.HandleInput(evt);
-                if (_historyBarDrag) _hasPendingUpdate = true;
+                if (_historyBarDrag) Invalidate("history bar press");
                 return _historyBarDrag;
 
             case InputEvent.MouseMove when _historyBarDrag:
-                if (_historyScroll.HandleInput(evt)) _hasPendingUpdate = true;
+                if (_historyScroll.HandleInput(evt)) Invalidate("history bar drag");
                 return true;
 
             case InputEvent.MouseUp(_, _, MouseButton.Left) when _historyBarDrag:
                 _historyScroll.HandleInput(evt);
                 _historyBarDrag = false;
-                _hasPendingUpdate = true;
+                Invalidate("history bar release");
                 return true;
 
             default:
@@ -621,21 +751,20 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
     /// ghost that claimed every move would silently kill their highlights. <see cref="GameUI"/>'s own
     /// gate does the deciding — this only forwards its answer.</para>
     ///
-    /// <para>The damage rects are DISCARDED here, unlike on the terminal: <see cref="RenderMove"/>
-    /// repaints the whole frame regardless. They are still worth producing, and this is the exact
-    /// place a <c>VulkanContext.AddFrameDamage</c> call would take them (SdlVulkan.Renderer 7.25) if a
-    /// measured drag ever says the full repaint costs too much.</para>
+    /// <para>The damage is the ghost's old and new footprints, which <see cref="TakeFrameDamage"/> hands
+    /// a host that repaints only what changed. GameUI reports none when the ghost has left the board or
+    /// crossed the bin's edge, and that is a whole frame.</para>
     /// </summary>
     public bool HandleDragPointer(InputEvent evt)
     {
         if (evt is not InputEvent.MouseMove(var x, var y) || !HasGameUI)
             return false;
 
-        var (response, _) = UI.HandlePointerMove((int)x, (int)y);
+        var (response, damage) = UI.HandlePointerMove((int)x, (int)y);
         if (!response.HasFlag(UIResponse.NeedsRefresh))
             return false;
 
-        _hasPendingUpdate = true;
+        Invalidate(damage, $"drag ghost to {x:F0},{y:F0}");
         return true;
     }
 
@@ -643,7 +772,7 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
     public void PageHistory(int direction)
     {
         _historyScroll.AtomOffset += direction * Math.Max(1, _historyScroll.VisibleAtoms - 1);
-        _hasPendingUpdate = true;
+        Invalidate("PageHistory");
     }
 
     /// <summary>Whether (x, y) lands in the history scrollbar column — only present when the list overflows.</summary>

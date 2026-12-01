@@ -31,7 +31,7 @@ out of that PR rather than bolted onto it.
 | Translucency, software | `RgbaImageRenderer.cs:439` — glyph coverage multiplied by `color.Alpha` | **Exists** |
 | Drawing a piece anywhere | `GameUI.DrawPiece(renderer, piece, rect, fontSize)` takes an arbitrary `RectInt` | **Exists** |
 | "A piece is in hand" | `GameUI.PickedUp` | **Exists** (phase 1 of the drag work) |
-| Motion, GUI | `SdlEventLoop.OnPointerInput` delivers `InputEvent.MouseMove`, already content-mapped by `MapPointerToContent` | **Exists**, deliberately dropped in `Chess.GUI/HumanPlayer.cs:21` |
+| Motion, GUI | `SdlEventLoop.OnPointerInput` delivers `InputEvent.MouseMove`, already content-mapped by `MapPointerToContent` | **Exists**, deliberately dropped by `WindowInputPlayer.HandleInput` (Chess.Lib, Chess.GUI's player) |
 | Motion, Droid | `loop.OnMouseMove` already fires and already inverts `ContentTransform` into `_pointerLast` | **Exists**, used only for the menus' tap-vs-drag test |
 | Motion, Web | `WebGlCanvas.OnPointerMove`, backing-space mapped, covers mouse and bridged single-finger touch | **Exists**, unsubscribed |
 | Motion, terminal | `\e[?1002h` button-motion tracking (`VirtualTerminal.cs:170`) → `ConsoleInputMapping.cs:108` maps it to `InputEvent.MouseMove` | **Exists**, unconsumed by `Chess.Console/HumanPlayer.cs` |
@@ -84,10 +84,11 @@ scrollbar drag, for the reason its comment gives: "bypassing the per-move queue 
 never races game state". It is safe because in every pixel host the pointer callback and `Render` run
 on the same thread, so the drag point is never read by the game thread.
 
-Motion must **not** go through `QueuedInputPlayer` or `Chess.GUI/HumanPlayer`'s queue. Both are
-deliberately one event deep, latest-wins, because a stale board coordinate is worse than a dropped
-one; a per-pixel motion stream through a one-per-tick drain would starve the press and release that
-actually matter. That is why `HumanPlayer` drops `MouseMove` today, and it stays dropped.
+Motion must **not** go through `QueuedInputPlayer` or `WindowInputPlayer` (Chess.GUI's player). The first is
+deliberately one event deep, latest-wins, and the second drains one event per tick and drops any made on a board that
+has since changed, both because a stale board coordinate is worse than a dropped one; a per-pixel motion stream through
+a one-per-tick drain would starve the press and release that actually matter. That is why `WindowInputPlayer` drops
+`MouseMove`, and it stays dropped.
 
 ## Damage: the four-square bound
 
@@ -205,7 +206,7 @@ be tested end-to-end at all before now.
 | Host | Motion source | Route | Work |
 |---|---|---|---|
 | **Chess.Console** (sixel) | `InputEvent.MouseMove`, already mapped | Player path, clip rects honoured | One arm on `HumanPlayer`'s switch — plus a `Coalesce` step, which turned out to be the real work |
-| **Chess.GUI** | `OnPointerInput`, already content-mapped | Event thread, rects ignored | Serve beside `HandleHistoryPointer`; leave `HumanPlayer` dropping it |
+| **Chess.GUI** | `OnPointerInput`, already content-mapped | Event thread, rects ignored | Serve beside `HandleHistoryPointer`; leave `WindowInputPlayer` dropping it |
 | **Chess.Droid** | `loop.OnMouseMove`, already `ContentTransform`-inverted | Event thread, rects ignored | Set the drag point beside `_pointerLast`; return `true` for the frame |
 | **Chess.Web** | `WebGlCanvas.OnPointerMove` | Event thread, rects ignored | Subscribe and render directly — **not** via `_input`/`AdvanceAsync`, which would tick a session per mouse move |
 
