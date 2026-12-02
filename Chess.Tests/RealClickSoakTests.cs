@@ -133,8 +133,8 @@ public sealed partial class RealClickSoakTests : IDisposable
                 }
                 var game = Replay(state.GetProperty("moves").GetString() ?? "");
                 var before = game.PlyCount;
-                // With a piece selected, a click on another own piece is an attempted move: so move the selected one.
-                var move = PickMove(game, random, ParseSquare(state.GetProperty("selected").GetString()));
+                // Any piece: with another selected, the first click moves the selection to it.
+                var move = PickMove(game, random);
                 if (move is null) { notes.Add("no legal move to play"); break; }
 
                 clicks.Add(mouse.Click(clicks.Count, "piece", move.Value.From, board, random));
@@ -238,11 +238,6 @@ public sealed partial class RealClickSoakTests : IDisposable
         return game;
     }
 
-    private static Position? ParseSquare(string? square)
-        => square is [var f and >= 'a' and <= 'h', var r and >= '1' and <= '8']
-            ? new Position(Position.AllFiles[f - 'a'], Position.AllRanks[r - '1'])
-            : null;
-
     // Until it is White's turn, or the game is over: the engine may still be thinking, or a click made while it thought
     // may have landed after its reply.
     private static async Task<JsonElement> WaitForWhiteAsync(InspectorClient client, CancellationToken ct)
@@ -260,12 +255,11 @@ public sealed partial class RealClickSoakTests : IDisposable
         }
     }
 
-    // A legal move that needs no third click: no promotion, which asks for the piece. From the selected piece if there is one.
-    private static Chess.Lib.Action? PickMove(Game game, Random random, Position? selected)
+    // A legal move that needs no third click: no promotion, which asks for the piece.
+    private static Chess.Lib.Action? PickMove(Game game, Random random)
     {
         var side = game.CurrentSide;
         var candidates = Position.AllPositions()
-            .Where(p => selected is null || p == selected)
             .Where(p => game.Board[p] is var piece && piece != Piece.None && piece.Side == side)
             .SelectMany(p => game.Board.ValidMoves(game.Plies, p, side))
             .Where(a => !(game.Board[a.From].PieceType == PieceType.Pawn && (a.To.Rank == Rank.R8 || a.To.Rank == Rank.R1)))

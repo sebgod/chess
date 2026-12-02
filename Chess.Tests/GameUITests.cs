@@ -114,12 +114,12 @@ public class GameUITests
     [Fact]
     public void Reselect_ClipRects_CoverBothTheOldAndTheNewDots()
     {
-        // Public flows can't reselect (a click on another own piece attempts a move), but TrySelect
-        // is public, so a direct reselection must erase the old dot set as well as draw the new one.
+        // A click on another own piece moves the selection to it: the old dot set is erased as well as the new
+        // one drawn.
         var ui = CreateStandardUI();
-        ui.TrySelect(E2);
+        ui.TryPerformAction(E2);
 
-        var (response, clips) = ui.TrySelect(D2);
+        var (response, clips) = ui.TryPerformAction(D2);
 
         response.HasFlag(UIResponse.NeedsRefresh).ShouldBeTrue();
         ui.Selected.ShouldBe(D2);
@@ -129,6 +129,22 @@ public class GameUITests
                 ui.SquareRect(D2), ui.SquareRect(D3), ui.SquareRect(D4),
             ],
             ignoreOrder: true);
+    }
+
+    [Fact]
+    public void A_click_on_another_own_piece_moves_the_selection_and_plays_nothing()
+    {
+        var ui = CreateStandardUI();
+        ui.TryPerformAction(E2);
+
+        ui.TryPerformAction(G1).Response.HasFlag(UIResponse.NeedsRefresh).ShouldBeTrue();
+
+        ui.Selected.ShouldBe(G1);
+        ui.Game.PlyCount.ShouldBe(0);
+        // And from there a click on a square it reaches is its move.
+        ui.TryPerformAction(F3);
+        ui.Game.PlyCount.ShouldBe(1);
+        ui.Game.Board[F3].PieceType.ShouldBe(PieceType.Knight);
     }
 
     [Fact]

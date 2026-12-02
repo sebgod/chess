@@ -927,8 +927,7 @@ using var inspector = DebugInspector.Attach(loop, new DebugInspectorOptions
             s.Set("moves", string.Join(' ', UciMove.FormatMoves(g)));
             s.Set("squareA1", DescribeSquare(display.UI.SquareRect(Position.A1)));
             s.Set("squareH8", DescribeSquare(display.UI.SquareRect(Position.H8)));
-            // A click on another own piece with one selected is an attempted move, not a reselection, so a driver
-            // has to know what is selected to know what its next click will do.
+            // What a driver's next click does depends on it: on a square, a move from it; on the selected piece, nothing.
             s.Set("selected", display.UI.Selected?.ToString() ?? "");
         }
         if (UiTrace.Enabled)

@@ -1741,13 +1741,18 @@ public class GameUI
         if (MoveLockSide is { } lockSide && Game.CurrentSide != lockSide)
             return (UIResponse.None, []);
 
-        // An own piece that cannot move: refused, visibly, whatever is selected. (With a piece selected this used to be
-        // an attempted move onto an own piece, which fails just as silently.)
+        // An own piece that cannot move: refused, visibly, whatever is selected.
         if (IsOwnPieceWithoutMove(position))
             return Refuse(position);
 
         if (Selected is { } prev && prev != position)
         {
+            // Another own piece: the selection moves to it. No move ends on an own piece (castling is the king's
+            // two-square move, never king onto rook), so this used to be tried as one and fail without a sign, which
+            // looked like a click that never arrived.
+            if (Game.Board[position] is { PieceType: not PieceType.None } other && other.Side == Game.CurrentSide)
+                return TrySelect(position);
+
             return TryPerformAction(Action.DoMove(prev, position));
         }
         else if (Selected is not { })
@@ -1912,9 +1917,8 @@ public class GameUI
         if (!Game.IsFinished && Game.HasValidMoves(position))
         {
             var clipRects = ImmutableArray.CreateBuilder<RectInt>();
-            // A reselection erases one dot set and draws another; both are known squares. Public
-            // flows can't reach here with a DIFFERENT selection (a click on another own piece is an
-            // attempted move), but TrySelect is public, so the erase is handled rather than assumed.
+            // A reselection (a click on another own piece) erases one dot set and draws another;
+            // both are known squares.
             if (Selected is { } prev && prev != position)
             {
                 AddSelectionRects(clipRects, prev);
