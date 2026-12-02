@@ -422,6 +422,14 @@ public class PixelGameDisplay<TSurface> : PixelWidgetBase<TSurface>, IPixelGameD
         _gameUI.Render<TSurface, Renderer<TSurface>>(Renderer, content);
         DrawnGhost = _gameUI.PickedUp is not null ? _gameUI.GhostRect : null;
 
+        // A refused click's shake plays over frames of its own: while it runs, each frame asks for the next over all it
+        // can touch; the one after it has played out draws the board at rest, and then it is forgotten.
+        if (_gameUI.RefusalRect is { } refusal)
+        {
+            if (_gameUI.RefusalProgress is not null) Invalidate([refusal], "refusal shaking");
+            else _gameUI.EndRefusalIfDone();
+        }
+
         RenderStatusBar(frame.Status);
         if (_safeAreaInsets.Top > 0)
             RenderTopStrip(new RectF32(0, 0, Renderer.Width, _safeAreaInsets.Top));
