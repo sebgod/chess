@@ -20,6 +20,7 @@ CrashTrace.Install(text => Console.Error.WriteLine($"[chess] {text}"));
 if (Environment.GetEnvironmentVariable("CHESS_UI_LOG") is "1" or "true")
 {
     UiTrace.Sink = Console.Error.WriteLine;
+    WindowsMessageTrace.Install();
 }
 
 // ---- Before any window exists: the two jobs that must not open one. --------------------------
@@ -291,6 +292,13 @@ void StartGame(GameMode gameMode, Side computerSide, Side sideToMove, Difficulty
 // with every click and key held behind it. So the loop starts on the pool. The board shows as soon as the session hands
 // the display its game, the loop's first step there; until then the display has no board and the host reports "starting".
 static Task<bool> RunOffTheRenderThread(Func<Task<bool>> run) => Task.Run(run);
+
+// "x,y,w,h" in content pixels, for the inspector's state.
+static string DescribeSquare(RectInt rect)
+{
+    var n = rect.Normalized();
+    return $"{n.UpperLeft.X},{n.UpperLeft.Y},{n.Width},{n.Height}";
+}
 
 // Resumes a saved game, from the picker or from Esc on the menu's first step. The entry carries everything the loop
 // needs: the replayed game, whose colour the other player has, and the mode it was started in. A resumed custom game
@@ -913,6 +921,20 @@ using var inspector = DebugInspector.Attach(loop, new DebugInspectorOptions
             s.Set("plyCount", g.PlyCount);
             s.Set("finished", g.IsFinished);
             s.Set("networkGame", currentGameIsNetwork);
+            // For a driver that clicks squares as a person would (Chess.Tests' real-click soak): the moves so far, to
+            // rebuild the position and pick a legal move, and where two corners are, from which every square follows
+            // whichever way the board faces. In content pixels, which on the desktop are the window's client pixels.
+            s.Set("moves", string.Join(' ', UciMove.FormatMoves(g)));
+            s.Set("squareA1", DescribeSquare(display.UI.SquareRect(Position.A1)));
+            s.Set("squareH8", DescribeSquare(display.UI.SquareRect(Position.H8)));
+            // A click on another own piece with one selected is an attempted move, not a reselection, so a driver
+            // has to know what is selected to know what its next click will do.
+            s.Set("selected", display.UI.Selected?.ToString() ?? "");
+        }
+        if (UiTrace.Enabled)
+        {
+            // Where the trace's milliseconds start on the machine's Stopwatch, to place a driver's readings on them.
+            s.Set("traceClock", UiTrace.StartTimestamp);
         }
     },
 });

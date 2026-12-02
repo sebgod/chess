@@ -125,7 +125,7 @@ public sealed class GuiSmokeTests : IDisposable
     }
 
     // The app registers once its loop runs, a moment after start; until then the pid is not in the registry.
-    private static async Task<InspectorClient> ConnectAsync(Process gui, CancellationToken ct)
+    internal static async Task<InspectorClient> ConnectAsync(Process gui, CancellationToken ct)
     {
         var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
         while (true)
@@ -143,7 +143,7 @@ public sealed class GuiSmokeTests : IDisposable
     }
 
     // Input is applied on the render thread, so a screen change shows a frame or two after the key.
-    private static async Task<JsonElement> WaitForScreenAsync(InspectorClient client, string screen, CancellationToken ct)
+    internal static async Task<JsonElement> WaitForScreenAsync(InspectorClient client, string screen, CancellationToken ct)
     {
         var deadline = DateTime.UtcNow + StepBudget;
         var last = "";
@@ -198,7 +198,7 @@ public sealed class GuiSmokeTests : IDisposable
     }
 
     // Chess.GUI's output for the configuration this test assembly was built in: <repo>/Chess.GUI/bin/<config>/<tfm>/.
-    private static string FindGuiExecutable()
+    internal static string FindGuiExecutable()
     {
         var testDir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
         var tfm = testDir.Name;

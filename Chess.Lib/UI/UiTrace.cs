@@ -14,6 +14,12 @@ public static class UiTrace
 {
     private static readonly long Start = Stopwatch.GetTimestamp();
 
+    /// <summary>
+    /// The <see cref="Stopwatch"/> reading every line's milliseconds count from. The clock is the machine's, not the
+    /// process's, so another process can place its own readings on the trace's timeline (the real-click soak test does).
+    /// </summary>
+    public static long StartTimestamp => Start;
+
     /// <summary>Where lines go. Null, the default, traces nothing.</summary>
     public static System.Action<string>? Sink { get; set; }
 
