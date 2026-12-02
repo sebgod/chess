@@ -55,6 +55,9 @@ public class GameUI
     ];
     private static readonly RGBAColor32 CheckRingColor        = new RGBAColor32(0xFF, 0xA5, 0x00, 0xFF);
     private static readonly RGBAColor32 SelectionRingColor    = new RGBAColor32(0xCD, 0x5C, 0x5C, 0xFF);
+    // Red-orange: the board's own squares are orange-browns a softer orange disappears into, and it must not read as the
+    // check ring's orange either (that one is a ring, this a square).
+    private static readonly RGBAColor32 RefusalColor          = new RGBAColor32(0xFF, 0x45, 0x00, 0xFF);
 
     private const float LegalDotRadiusFraction = 0.22f;
     private const float OverlayStrokeWidth = 3f;
@@ -306,6 +309,20 @@ public class GameUI
     public Game Game { get; }
 
     public Position? Selected { get; private set; }
+
+    /// <summary>
+    /// The own piece a click just could not pick up, because it has no legal move: for <see cref="RefusalDuration"/>
+    /// it shakes and its square is outlined in orange, fading. Such a click used to do nothing you could see, which is
+    /// indistinguishable from a click that never arrived. Whatever was selected stays selected.
+    /// </summary>
+    public Position? Refused { get; private set; }
+
+    /// <summary>The clock the refusal's shake runs on; a test fakes it.</summary>
+    public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
+
+    public static readonly TimeSpan RefusalDuration = TimeSpan.FromMilliseconds(420);
+
+    private long _refusedAt;
 
     public Position? PendingPromotion { get; private set; }
 
@@ -1224,6 +1241,11 @@ public class GameUI
             DrawLastMoveArrow<TRenderer, TSurface>(renderer, arrowFrom, arrowTo, arrowColor);
         }
 
+        // A refused click's shake, read once so every part of this frame draws the same moment of it.
+        (Position Square, double Progress)? refusal = Refused is { } refusedSquare && RefusalProgress is { } refusalProgress
+            ? (refusedSquare, refusalProgress)
+            : null;
+
         // Draw pieces after squares and arrow (pieces must be on top)
         for (var i = 0; i < pieceCount; i++)
         {
@@ -1231,6 +1253,11 @@ public class GameUI
             var alpha = detached is { Suppressed: { } suppressed } && suppressed == position
                 ? detached.Value.SuppressedAlpha
                 : OpaqueAlpha;
+            if (refusal is { } shaking && shaking.Square == position)
+            {
+                var dx = RefusalOffset(position, shaking.Progress);
+                rect = new RectInt((rect.LowerRight.X + dx, rect.LowerRight.Y), (rect.UpperLeft.X + dx, rect.UpperLeft.Y));
+            }
             DrawPiece<TRenderer, TSurface>(renderer, piece, rect, _pieceFontSize, alpha);
         }
 
@@ -1251,6 +1278,15 @@ public class GameUI
         if (Selected is { } selPos)
         {
             DrawSelectionRing<TRenderer, TSurface>(renderer, selPos);
+        }
+
+        // The refused piece's square, outlined and fading as the shake dies away.
+        if (refusal is { } refused)
+        {
+            var fade = (byte)Math.Round(255 * (1 - refused.Progress));
+            var square = SquareRect(refused.Square);
+            var stroke = (int)Math.Max(LastMoveBorderWidth + 1, square.Width / 24);
+            renderer.DrawRectangle(square.Inflate(-stroke), RefusalColor.WithAlpha(fade), stroke);
         }
 
         // Check ring around king when in check
@@ -1705,6 +1741,11 @@ public class GameUI
         if (MoveLockSide is { } lockSide && Game.CurrentSide != lockSide)
             return (UIResponse.None, []);
 
+        // An own piece that cannot move: refused, visibly, whatever is selected. (With a piece selected this used to be
+        // an attempted move onto an own piece, which fails just as silently.)
+        if (IsOwnPieceWithoutMove(position))
+            return Refuse(position);
+
         if (Selected is { } prev && prev != position)
         {
             return TryPerformAction(Action.DoMove(prev, position));
@@ -1883,8 +1924,55 @@ public class GameUI
             return (UIResponse.NeedsRefresh, clipRects.DrainToImmutable());
         }
 
+        // Reached from the keyboard as well as the pointer: typing the square of a piece that cannot move is refused too.
+        if (IsOwnPieceWithoutMove(position))
+            return Refuse(position);
+
         return (UIResponse.None, []);
     }
+
+    private bool IsOwnPieceWithoutMove(Position position)
+        => !Game.IsFinished
+            && Game.Board[position] is { PieceType: not PieceType.None } piece
+            && piece.Side == Game.CurrentSide
+            && !Game.HasValidMoves(position);
+
+    private (UIResponse Response, ImmutableArray<RectInt> ClipRects) Refuse(Position position)
+    {
+        var previous = RefusalRect;
+        Refused = position;
+        _refusedAt = TimeProvider.GetTimestamp();
+        var now = RefusalRect!.Value;
+        return (UIResponse.NeedsRefresh, previous is { } old ? [old, now] : [now]);
+    }
+
+    /// <summary>How far the refusal's shake has played, from 0 to 1, or null when there is none or it is over.</summary>
+    public double? RefusalProgress
+    {
+        get
+        {
+            if (Refused is null) return null;
+            var progress = TimeProvider.GetElapsedTime(_refusedAt) / RefusalDuration;
+            return progress < 1 ? progress : null;
+        }
+    }
+
+    /// <summary>All a refusal can paint: its square, as far as the piece swings past it either way.</summary>
+    public RectInt? RefusalRect => Refused is { } square ? SquareRect(square).Inflate(RefusalSwing(square) + 1) : null;
+
+    /// <summary>Forgets a refusal that has played out, so the next frame is the board at rest. True if there was one.</summary>
+    public bool EndRefusalIfDone()
+    {
+        if (Refused is null || RefusalProgress is not null) return false;
+        Refused = null;
+        return true;
+    }
+
+    private int RefusalSwing(Position square) => (int)Math.Max(2, SquareRect(square).Width / 12);
+
+    // Three swings, dying away: the way a field shakes its head at a wrong password.
+    private int RefusalOffset(Position square, double progress)
+        => (int)Math.Round(RefusalSwing(square) * Math.Sin(progress * 3 * 2 * Math.PI) * (1 - progress));
 
     /// <summary>
     /// Opens the piece-type palette anchored on <paramref name="position"/>. The board is inert
