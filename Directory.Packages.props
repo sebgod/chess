@@ -6,9 +6,9 @@
     <CentralPackageFloatingVersionsEnabled>true</CentralPackageFloatingVersionsEnabled>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="Console.Lib" Version="5.38.*" />
+    <PackageVersion Include="Console.Lib" Version="5.48.*" />
     <PackageVersion Include="coverlet.collector" Version="10.1.0" />
-    <PackageVersion Include="DIR.Lib" Version="11.103.*" />
+    <PackageVersion Include="DIR.Lib" Version="11.138.*" />
     <!-- Chess.Web's Blazor WebAssembly deps. They used to ride inline in Chess.Web.csproj, which
          opted out of CPM entirely; that also hid the WebGl.Renderer pin below from every
          solution-wide sweep, which is how it twice ended up two minors behind DIR.Lib. -->
@@ -45,13 +45,15 @@
     <PackageVersion Include="Microsoft.Playwright" Version="1.64.1" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
     <PackageVersion Include="SDL3-CS" Version="3.5.0-preview.20260213-150035" />
-    <PackageVersion Include="SdlVulkan.Renderer" Version="7.123.*" />
+    <PackageVersion Include="SdlVulkan.Renderer" Version="7.128.*" />
     <!-- The inspector's typed client, for the GUI smoke test (Chess.Tests/GuiSmokeTests.cs). Same release as the renderer. -->
-    <PackageVersion Include="SdlVulkan.Renderer.Inspector.Client" Version="7.123.*" />
+    <PackageVersion Include="SdlVulkan.Renderer.Inspector.Client" Version="7.128.*" />
     <!-- Single-instance gate + window activation for chess:// hand-off. It already arrived
          transitively under SdlVulkan.Renderer (which implements IActivatableWindow); Chess.GUI now
-         uses InstanceGate directly, and a type you call by name deserves a reference you can see. -->
-    <PackageVersion Include="SharpAstro.AppShell" Version="1.5.*" />
+         uses InstanceGate directly, and a type you call by name deserves a reference you can see.
+         It has to stay at or above SdlVulkan.Renderer's own AppShell pin, or the direct pin is an
+         NU1605 downgrade: SdlVulkan 7.128 moved that pin to 1.8.*, so 1.5.* went to 1.9.* (additive). -->
+    <PackageVersion Include="SharpAstro.AppShell" Version="1.9.*" />
     <PackageVersion Include="SDL3-CS.Native" Version="3.5.0-preview.20260205-174353" />
     <PackageVersion Include="Vortice.Vulkan" Version="3.2.3" />
     <PackageVersion Include="Vortice.VulkanMemoryAllocator" Version="1.7.0" />
