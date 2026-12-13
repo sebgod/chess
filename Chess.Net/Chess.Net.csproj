@@ -16,12 +16,12 @@
 
   <!-- LAN.Lib: peer discovery (the UDP beacon + peer table this project used to own, extracted and
        generalised into its own repo). Chess keeps only the TCP session channel on top of it and
-       announces as service "chess". -->
+       announces as service "chess". The package is SharpAstro.LAN from 3.0, LAN.Lib up to 2.5 (SharpAstro/.github#20). -->
   <ItemGroup Condition="'$(UseLocalSiblings)' == 'true'">
     <ProjectReference Include="..\..\LAN.Lib\src\LAN.Lib\LAN.Lib.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalSiblings)' != 'true'">
-    <PackageReference Include="LAN.Lib" />
+    <PackageReference Include="SharpAstro.LAN" />
   </ItemGroup>
 
   <!-- SharpAstro.Firebase: the no-SDK Realtime Database client (REST + server-sent events + anonymous
