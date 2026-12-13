@@ -27,8 +27,8 @@
     </ProjectReference>
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalSiblings)' != 'true'">
-    <PackageReference Include="Console.Lib" />
-    <PackageReference Include="DIR.Lib" />
+    <PackageReference Include="SharpAstro.Console" />
+    <PackageReference Include="SharpAstro.DIR" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalSiblings)' == 'true'">
     <ProjectReference Include="..\..\Console.Lib\src\Console.Lib\Console.Lib.csproj" />

@@ -38,8 +38,8 @@
     <ProjectReference Include="..\..\SdlVulkan.Renderer\src\SdlVulkan.Renderer\SdlVulkan.Renderer.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalSiblings)' != 'true'">
-    <PackageReference Include="DIR.Lib" />
-    <PackageReference Include="SdlVulkan.Renderer" />
+    <PackageReference Include="SharpAstro.DIR" />
+    <PackageReference Include="SharpAstro.SdlVulkan" />
     <PackageReference Include="SharpAstro.AppShell" />
   </ItemGroup>
 
