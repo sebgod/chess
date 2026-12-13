@@ -25,7 +25,7 @@
     <!-- PngWriter, for dumping the offline PixelGameDisplay renders as PNGs (PixelGameDisplayLayoutTests). -->
     <PackageReference Include="SharpAstro.Png" />
     <!-- The inspector's typed client, for the GUI smoke test (GuiSmokeTests), which only runs in a GUI lane. -->
-    <PackageReference Include="SdlVulkan.Renderer.Inspector.Client" />
+    <PackageReference Include="SharpAstro.SdlVulkan.Inspector.Client" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,7 +34,7 @@
     <ProjectReference Include="..\Chess.Net\Chess.Net.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalSiblings)' != 'true'">
-    <PackageReference Include="Console.Lib" />
+    <PackageReference Include="SharpAstro.Console" />
   </ItemGroup>
   <ItemGroup Condition="'$(UseLocalSiblings)' == 'true'">
     <ProjectReference Include="..\..\Console.Lib\src\Console.Lib\Console.Lib.csproj" />

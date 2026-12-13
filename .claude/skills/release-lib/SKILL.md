@@ -20,10 +20,10 @@ libraries with a `src/` props file keep it there, the other three at the repo ro
 |---------|------------------|------|------------------------------------|
 | Fonts.Lib | `SharpAstro.Fonts`, `SharpAstro.Fonts.Shaping` | `../../sharpastro/Fonts.Lib` | `Directory.Build.props` (root) |
 | Codecs | `SharpAstro.Codecs`, `SharpAstro.Png`, `SharpAstro.Jpeg`, … | `../../sharpastro/Codecs` | `Directory.Build.props` (root) |
-| DIR.Lib | `DIR.Lib` | `../../sharpastro/DIR.Lib` | `src/Directory.Build.props` |
-| Console.Lib | `Console.Lib` | `../../sharpastro/Console.Lib` | `src/Directory.Build.props` |
-| SdlVulkan.Renderer | `SdlVulkan.Renderer` | `../../sharpastro/SdlVulkan.Renderer` | `src/Directory.Build.props` |
-| WebGl.Renderer | `WebGl.Renderer` | `../../sharpastro/WebGl.Renderer` | `src/Directory.Build.props` |
+| DIR.Lib | `SharpAstro.DIR` (`DIR.Lib` up to 11.140) | `../../sharpastro/DIR.Lib` | `src/Directory.Build.props` |
+| Console.Lib | `SharpAstro.Console` (`Console.Lib` up to 5.54) | `../../sharpastro/Console.Lib` | `src/Directory.Build.props` |
+| SdlVulkan.Renderer | `SharpAstro.SdlVulkan` (`SdlVulkan.Renderer` up to 7.129) | `../../sharpastro/SdlVulkan.Renderer` | `src/Directory.Build.props` |
+| WebGl.Renderer | `SharpAstro.WebGl` (`WebGl.Renderer` up to 1.41) | `../../sharpastro/WebGl.Renderer` | `src/Directory.Build.props` |
 | LAN.Lib | `SharpAstro.LAN` (`LAN.Lib` up to 2.5) | `../../sharpastro/LAN.Lib` | `Directory.Build.props` (root) |
 
 Read the value back rather than guessing which file it is in:
