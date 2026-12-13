@@ -21,7 +21,7 @@
          Windows dynamic range, where Hyper-V/WSL carve their exclusions, so bind failed WSAEACCES),
          which means a 1.x node and a 2.0 node never see each other. Both ends of a LAN game must be
          on the same major, so this pin and tianwen's move together or not at all. -->
-    <PackageVersion Include="LAN.Lib" Version="2.5.*" />
+    <PackageVersion Include="SharpAstro.LAN" Version="3.0.*" />
     <!-- SharpAstro.Png is a DIRECT reference (Chess.MCP renders board snapshots, Chess.Tests asserts on
          them) that ALSO arrives transitively under DIR.Lib via SharpAstro.Fonts, so its pin has to keep
          up with that transitive floor: a direct pin BELOW it is NU1605 "package downgrade", which this

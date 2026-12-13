@@ -24,7 +24,7 @@ libraries with a `src/` props file keep it there, the other three at the repo ro
 | Console.Lib | `Console.Lib` | `../../sharpastro/Console.Lib` | `src/Directory.Build.props` |
 | SdlVulkan.Renderer | `SdlVulkan.Renderer` | `../../sharpastro/SdlVulkan.Renderer` | `src/Directory.Build.props` |
 | WebGl.Renderer | `WebGl.Renderer` | `../../sharpastro/WebGl.Renderer` | `src/Directory.Build.props` |
-| LAN.Lib | `LAN.Lib` | `../../sharpastro/LAN.Lib` | `Directory.Build.props` (root) |
+| LAN.Lib | `SharpAstro.LAN` (`LAN.Lib` up to 2.5) | `../../sharpastro/LAN.Lib` | `Directory.Build.props` (root) |
 
 Read the value back rather than guessing which file it is in:
 `dotnet msbuild <version-file> -getProperty:VersionMajorMinor -nologo` — that is
