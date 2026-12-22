@@ -9,6 +9,7 @@ using Chess.UCI;
 using DIR.Lib;
 using ModelContextProtocol.Server;
 using SharpAstro.Png;
+using SharpAstro.Raster;
 
 using Action = Chess.Lib.Action;
 using File = Chess.Lib.File;

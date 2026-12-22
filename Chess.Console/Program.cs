@@ -5,6 +5,7 @@ using Chess.Net;
 using Chess.UCI;
 using DIR.Lib;
 using Console.Lib;
+using SharpAstro.Raster;
 using System.CommandLine;
 
 using File = Chess.Lib.File;

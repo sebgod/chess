@@ -4,6 +4,7 @@ using Chess.Lib.UI;
 using Console.Lib;
 using DIR.Lib;
 using SharpAstro.Png;
+using SharpAstro.Raster;
 using Shouldly;
 using Xunit;
 using File = System.IO.File;

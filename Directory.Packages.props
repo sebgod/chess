@@ -11,9 +11,9 @@
          SharpAstro.SdlVulkan 8.0 (and .Inspector.Client) SdlVulkan.Renderer 7.129, and SharpAstro.WebGl 2.1
          WebGl.Renderer 1.41 with its JS at _content/SharpAstro.WebGl/. All move together, so no graph holds an old id
          beside a new one; the assemblies (TrimmerRootAssembly names them) and namespaces keep their names. -->
-    <PackageVersion Include="SharpAstro.Console" Version="6.0.*" />
+    <PackageVersion Include="SharpAstro.Console" Version="7.2.*" />
     <PackageVersion Include="coverlet.collector" Version="10.1.0" />
-    <PackageVersion Include="SharpAstro.DIR" Version="12.0.*" />
+    <PackageVersion Include="SharpAstro.DIR" Version="14.6.*" />
     <!-- Chess.Web's Blazor WebAssembly deps. They used to ride inline in Chess.Web.csproj, which
          opted out of CPM entirely; that also hid the WebGl.Renderer pin below from every
          solution-wide sweep, which is how it twice ended up two minors behind DIR.Lib. -->
@@ -39,7 +39,7 @@
          surfaced as "MCP server chess: Connection closed" rather than as a build error. 3.11.* -> 3.14.*. -->
     <!-- The cloud courier's Realtime Database client, lifted out of Chess.Net/Cloud (SharpAstro/Firebase). -->
     <PackageVersion Include="SharpAstro.Firebase" Version="1.0.*" />
-    <PackageVersion Include="SharpAstro.Png" Version="3.42.*" />
+    <PackageVersion Include="SharpAstro.Png" Version="4.8.*" />
     <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="10.11.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
     <!-- Browser automation for Chess.Web.E2E.Tests. That project stays OUT of Chess.sln on purpose
@@ -50,9 +50,9 @@
     <PackageVersion Include="Microsoft.Playwright" Version="1.64.1" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
     <PackageVersion Include="SDL3-CS" Version="3.5.0-preview.20260213-150035" />
-    <PackageVersion Include="SharpAstro.SdlVulkan" Version="8.0.*" />
+    <PackageVersion Include="SharpAstro.SdlVulkan" Version="9.3.*" />
     <!-- The inspector's typed client, for the GUI smoke test (Chess.Tests/GuiSmokeTests.cs). Same release as the renderer. -->
-    <PackageVersion Include="SharpAstro.SdlVulkan.Inspector.Client" Version="8.0.*" />
+    <PackageVersion Include="SharpAstro.SdlVulkan.Inspector.Client" Version="9.3.*" />
     <!-- Single-instance gate + window activation for chess:// hand-off. It already arrived
          transitively under SdlVulkan.Renderer (which implements IActivatableWindow); Chess.GUI now
          uses InstanceGate directly, and a type you call by name deserves a reference you can see.
@@ -73,7 +73,7 @@
          flagged BEHAVIOUR CHANGE in the range, 8.13's text baseline moving onto the FACE, chess
          already absorbed. Console.Lib 4.31 also carries cell glyphs for the three IconKinds DIR.Lib
          added (Search/Pan/IBeam), which had been falling back to a "?" placeholder. -->
-    <PackageVersion Include="SharpAstro.WebGl" Version="2.1.*" />
+    <PackageVersion Include="SharpAstro.WebGl" Version="3.0.*" />
     <!-- Vortice.ShaderCompiler pin removed: SdlVulkan.Renderer 6.29+ embeds pre-baked SPIR-V and no
          longer compiles GLSL at runtime, and no chess project ever referenced the package directly. -->
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
