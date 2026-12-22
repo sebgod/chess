@@ -304,6 +304,33 @@ canvas#board {
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* No WebAssembly: nothing is loading, and the notice says why (WebGl.Renderer's slow-browser-notice.js, which sets the
+   attribute and draws the notice). */
+[data-no-webassembly] .boot,
+[data-no-webassembly] #blazor-error-ui { display: none !important; }
+
+:root {
+    --slow-browser-notice-background: var(--panel);
+    --slow-browser-notice-text: var(--fg);
+    --slow-browser-notice-border: var(--border);
+}
+
+/* Beside the board, never over it: at its own 36rem the notice covered the player's king-side pieces. A landscape frame
+   has the move-history gutter on the right (see the top of this file); in portrait the history is underneath, where the
+   notice sits already. */
+@media (min-aspect-ratio: 1/1) {
+    .slow-browser-notice { width: min(16rem, 20vw); min-width: 11rem; font-size: .8rem; }
+}
+
+/* The whole page when the site cannot run. */
+[data-no-webassembly] .slow-browser-notice {
+    inset: 0;
+    margin: auto;
+    width: min(36rem, calc(100% - 32px));
+    height: fit-content;
+    font-size: 1rem;
+}
+
 #blazor-error-ui {
     display: none;
     position: fixed;

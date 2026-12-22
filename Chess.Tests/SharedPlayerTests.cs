@@ -1,6 +1,7 @@
 ﻿using Chess.Lib;
 using Chess.Lib.UI;
 using DIR.Lib;
+using Microsoft.Extensions.Time.Testing;
 using Shouldly;
 using Xunit;
 
@@ -156,6 +157,35 @@ public sealed class SharedPlayerTests
         player.TryMakeMove(ui).ShouldNotBeNull();
 
         ui.Game.PlyCount.ShouldBe(1);
+    }
+
+    [Fact]
+    public void LocalEngine_ReportsHowMuchItSearchedAndForHowLong()
+    {
+        // Every read of the clock is 250 ms after the last, and an unbudgeted search reads it only here: once either side.
+        var player = new LocalEnginePlayer(Side.White, Difficulty.Easy,
+            new FakeTimeProvider { AutoAdvanceAmount = TimeSpan.FromMilliseconds(250) });
+        player.LastSearch.ShouldBeNull();
+
+        player.TryMakeMove(NewUi()).ShouldNotBeNull();
+
+        var search = player.LastSearch.ShouldNotBeNull();
+        search.Elapsed.ShouldBe(TimeSpan.FromMilliseconds(250));
+        search.Nodes.ShouldBe(new AiEngine(Side.White, Difficulty.Easy.ToSearchDepth()).Search(new Game()).Nodes);
+        search.Nodes.ShouldBeGreaterThan(1);
+    }
+
+    [Fact]
+    public void LocalEngine_AskedOutOfTurn_LeavesItsLastSearchAlone()
+    {
+        var ui = NewUi();
+        var player = new LocalEnginePlayer(Side.White, Difficulty.Easy);
+        player.TryMakeMove(ui).ShouldNotBeNull();
+        var search = player.LastSearch;
+
+        player.TryMakeMove(ui).ShouldBeNull(); // Black to move
+
+        player.LastSearch.ShouldBe(search);
     }
 
     [Fact]

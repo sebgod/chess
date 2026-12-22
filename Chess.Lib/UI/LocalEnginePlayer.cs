@@ -17,14 +17,23 @@ namespace Chess.Lib.UI;
 /// <see cref="GameSession.IsEngineTurn"/> and paint first; once the call has started it is too
 /// late.</para>
 /// </summary>
-public sealed class LocalEnginePlayer(Side side, Difficulty difficulty = Difficulty.Normal)
+public sealed class LocalEnginePlayer(
+    Side side, Difficulty difficulty = Difficulty.Normal, TimeProvider? timeProvider = null)
     : IGamePlayer, IAdjustableDifficulty
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
+
     /// <summary>The side this engine plays.</summary>
     public Side Side { get; } = side;
 
     /// <summary>How deep it searches. Read per move, so a change applies to the very next one.</summary>
     public Difficulty Difficulty { get; set; } = difficulty;
+
+    /// <summary>
+    /// How many positions the last search looked at and how long that took; null before the first.
+    /// Chess.Web judges from it whether the browser runs the engine at full speed.
+    /// </summary>
+    public EngineSearch? LastSearch { get; private set; }
 
     public PlayerMoveResult? TryMakeMove(GameUI ui)
     {
@@ -37,9 +46,11 @@ public sealed class LocalEnginePlayer(Side side, Difficulty difficulty = Difficu
             return null;
         }
 
-        var move = new AiEngine(Side, Difficulty.ToSearchDepth()).PickMove(game);
+        var start = _timeProvider.GetTimestamp();
+        var result = new AiEngine(Side, Difficulty.ToSearchDepth()).Search(game);
+        LastSearch = new EngineSearch(result.Nodes, _timeProvider.GetElapsedTime(start));
 
-        if (move is not { } action)
+        if (result.BestMove is not { } action)
         {
             return null;
         }
@@ -48,3 +59,8 @@ public sealed class LocalEnginePlayer(Side side, Difficulty difficulty = Difficu
         return new PlayerMoveResult(response, clips);
     }
 }
+
+/// <summary>The size and duration of one search by <see cref="LocalEnginePlayer"/>.</summary>
+/// <param name="Nodes">Positions searched. A forced move is played without a search and counts 1.</param>
+/// <param name="Elapsed">Wall-clock time the search took.</param>
+public readonly record struct EngineSearch(long Nodes, TimeSpan Elapsed);

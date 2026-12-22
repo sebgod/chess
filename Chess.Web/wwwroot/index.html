@@ -29,6 +29,9 @@
 
     <!-- Canvas blit interop: RGBA byte[] -> ImageData -> putImageData. -->
     <script src="js/chess-canvas.js"></script>
+    <!-- Says so when the browser has no WebAssembly: .NET cannot start there, so nothing else on this page can. Play.razor
+         uses the same module for a browser that runs WebAssembly slowly. -->
+    <script type="module" src="_content/SharpAstro.WebGl/slow-browser-notice.js"></script>
     <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
 </body>
 

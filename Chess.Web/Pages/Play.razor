@@ -335,6 +335,7 @@
     // queue input into _input and AdvanceAsync runs the session until it goes idle. Built for the
     // Playing screen only; the Setup screen is a piece-placement editor with no turns to advance.
     GameSession? _session;
+    LocalEnginePlayer? _engine; // the session's opponent when that is the computer
     readonly QueuedInputPlayer _input = new();
     bool _busy;
     bool _ready;
@@ -817,7 +818,7 @@
             computerSide,
             inSetup ? _setupSideToMove : _game.CurrentSide,
             () => _input,
-            _vsComputer ? (side, _) => new LocalEnginePlayer(side, _difficulty) : null,
+            _vsComputer ? (side, _) => _engine = new LocalEnginePlayer(side, _difficulty) : null,
             resumeGame: _game,
             beginInSetup: inSetup);
 
@@ -826,6 +827,63 @@
         if (!inSetup)
         {
             _session.Start(TimeProvider.System);
+        }
+    }
+
+    // A browser that runs WebAssembly without its compiler (Edge's "Enhance your security on the web", which no page can
+    // switch off) searches fifteen to thirty times slower, and no browser says whether its compiler is on. So the page
+    // judges by the searches it does anyway, set against what this computer should take (WebGl.Renderer's
+    // BrowserSpeedCheck), and tells an Edge visitor which setting to change. tianwen's site does the same with its
+    // catalog load.
+    //
+    // SortsPerThousandNodes is what a compiled search costs, in that check's reference sorts. On the AOT build
+    // (2026-12-22, development machine, all three levels, three moves a game) 18 searches in Edge read 340 to 1030, median
+    // about 530, and 6 in an Edge without its compiler (--js-flags=--wasm-jitless) 8800 to 17800. At 600 the first judge
+    // 0.6 to 1.7 times and the second 15 to 30, on either side of the check's threefold line.
+    //
+    // NodesToJudge: an Easy reply is a few hundred nodes, 50 ms, which one stall would lengthen threefold. So the
+    // searches are added up until there is enough to judge: two Easy replies, or one on any other level. That also passes
+    // over a forced move, which is one node.
+    const double SortsPerThousandNodes = 600;
+    const long NodesToJudge = 500;
+    // Only the build the deploy serves is judged: an interpreted dev build is slow in every browser.
+#if WASM_AOT
+    static readonly bool ServesTheDeployedBuild = true;
+#else
+    static readonly bool ServesTheDeployedBuild = false;
+#endif
+    long _searchedNodes;
+    TimeSpan _searchedFor;
+    bool _speedJudged; // once a visit
+
+    async Task JudgeTheSearchesAsync()
+    {
+        if (!ServesTheDeployedBuild || _speedJudged || _searchedNodes < NodesToJudge || _engine?.LastSearch is not { } last)
+        {
+            return;
+        }
+        _speedJudged = true;
+
+        try
+        {
+            await using var check = new BrowserSpeedCheck(JS, "chess.slowBrowserNotice");
+            var reading = await check.JudgeAsync(_searchedFor, SortsPerThousandNodes * _searchedNodes / 1000);
+            Console.WriteLine($"[chess-web] {_searchedNodes} nodes in {_searchedFor.TotalMilliseconds:F0} ms against a "
+                + $"{reading.ReferenceSortMs:F1} ms reference sort: {reading.Times:F1} times what this computer should take, "
+                + $"{(reading.IsSlow ? "slow" : "as expected")} (slow from {BrowserSpeedCheck.SlowTimes:F0})");
+            if (reading.IsSlow)
+            {
+                var shown = await check.ShowNoticeAsync(
+                    $"The chess engine took {last.Elapsed.TotalSeconds:F1} s to find its move", reading);
+                Console.WriteLine(shown
+                    ? "[chess-web] the slow-browser notice is shown"
+                    : "[chess-web] no slow-browser notice: not Edge, or dismissed in this browser");
+            }
+        }
+        catch (JSException ex)
+        {
+            // The game is as slow as before, and only unexplained.
+            Console.Error.WriteLine($"[chess-web] the search speed was not judged: {ex.Message}");
         }
     }
 
@@ -844,7 +902,8 @@
         {
             for (var guard = 0; guard < 64; guard++)
             {
-                if (_session.IsEngineTurn)
+                var engineTurn = _session.IsEngineTurn;
+                if (engineTurn)
                 {
                     // _busy gates input, and it means exactly "a search is blocking the thread" — not
                     // "a turn is being advanced". Setting it for every call would swallow keystrokes
@@ -858,6 +917,12 @@
                 }
 
                 var tick = _session.Tick();
+
+                if (engineTurn && tick.PlyCommitted && _engine?.LastSearch is { } search)
+                {
+                    _searchedNodes += search.Nodes;
+                    _searchedFor += search.Elapsed;
+                }
 
                 if (tick.Outcome is SessionOutcome.Idle)
                 {
@@ -933,6 +998,7 @@
         }
 
         StateHasChanged();
+        await JudgeTheSearchesAsync(); // last, with _busy down: it fetches a script, and the player need not wait for that
     }
 
     async Task OnPointerDownAsync(CanvasPointerEventArgs e)

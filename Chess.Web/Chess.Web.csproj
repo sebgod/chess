@@ -23,6 +23,12 @@
     <TrimMode>partial</TrimMode>
   </PropertyGroup>
 
+  <!-- WASM_AOT: the build pages.yml deploys. Only there is a slow search a sign of the browser (one that runs
+       WebAssembly without its compiler); an interpreted dev build is slow in every browser. Play.razor. -->
+  <PropertyGroup Condition="'$(RunAOTCompilation)' == 'true'">
+    <DefineConstants>$(DefineConstants);WASM_AOT</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" PrivateAssets="all" />

@@ -43,6 +43,19 @@ CHESS_WEB_BASEURL=http://localhost:5000 dotnet test Chess.Web.E2E.Tests
 If `CHESS_WEB_BASEURL` is **not** set, the fixture starts its own `dotnet run` on port 5177 and tears
 it down afterwards (the self-contained path for CI).
 
+### The published build
+
+Two of the `SlowBrowserNoticeTests` need `Chess.Web` compiled ahead of time, as `pages.yml` deploys it (a publish takes
+about five minutes). They skip unless `CHESS_WEB_AOT=1`, so the nightly run leaves them out: run them by hand when the
+notice, what the page judges by, or the engine's speed changes. One of them needs Edge, the browser with the setting.
+
+```bash
+dotnet publish Chess.Web -c Release -p:RunAOTCompilation=true -o <out>
+# serve <out>/wwwroot (python's http.server refuses connections when a page asks for this many files at once), then:
+CHESS_WEB_AOT=1 CHESS_WEB_BASEURL=http://127.0.0.1:8650 CHESS_E2E_CHANNEL=msedge \
+  dotnet test Chess.Web.E2E.Tests --filter-class Chess.Web.E2E.Tests.SlowBrowserNoticeTests
+```
+
 ### Browser
 
 - **Default:** bundled Chromium. The fixture runs `playwright install chromium` on first use, so a
