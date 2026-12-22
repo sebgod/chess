@@ -8,6 +8,7 @@ using Chess.Touch;
 using DIR.Lib;
 using SdlVulkan.Renderer;
 using SharpAstro.AppShell;
+using SharpAstro.Raster;
 using static Android.Content.PM.ConfigChanges;
 using File = System.IO.File;
 

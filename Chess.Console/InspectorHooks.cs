@@ -1,6 +1,7 @@
 using Chess.Lib.UI;
 using Console.Lib;
 using DIR.Lib.Diagnostics;
+using SharpAstro.Raster;
 
 namespace Chess.Console;
 
@@ -37,7 +38,7 @@ internal static class InspectorHooks
     /// </summary>
     public static string AppState()
     {
-        if (Display is not ConsoleGameDisplayBase<DIR.Lib.RgbaImage> display)
+        if (Display is not ConsoleGameDisplayBase<RgbaImage> display)
         {
             return "{\"error\":\"no display yet\"}";
         }

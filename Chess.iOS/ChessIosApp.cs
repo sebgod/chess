@@ -3,6 +3,7 @@ using Chess.Touch;
 using DIR.Lib;
 using Foundation;
 using SdlVulkan.Renderer;
+using SharpAstro.Raster;
 using UIKit;
 
 namespace Chess.iOS;

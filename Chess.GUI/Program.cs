@@ -8,6 +8,7 @@ using DIR.Lib;
 using SDL3;
 using SdlVulkan.Renderer;
 using SharpAstro.AppShell;
+using SharpAstro.Raster;
 using System.Numerics;
 
 // First: an uncaught exception (any thread, or a faulted task nobody awaited) leaves a trace on stderr, which the

@@ -3,6 +3,7 @@ using Chess.Lib.UI;
 using Console.Lib;
 using DIR.Lib;
 using Microsoft.Extensions.Time.Testing;
+using SharpAstro.Raster;
 using Shouldly;
 using Xunit;
 

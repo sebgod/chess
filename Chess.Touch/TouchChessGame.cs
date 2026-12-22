@@ -6,6 +6,7 @@ using Chess.Net.Cloud;
 using Chess.UCI;
 using DIR.Lib;
 using SdlVulkan.Renderer;
+using SharpAstro.Raster;
 
 namespace Chess.Touch;
 

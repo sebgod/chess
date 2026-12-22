@@ -1,6 +1,7 @@
 using Chess.Lib.UI;
 using Console.Lib;
 using DIR.Lib;
+using SharpAstro.Raster;
 using Shouldly;
 using Xunit;
 

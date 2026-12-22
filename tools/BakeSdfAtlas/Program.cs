@@ -1,5 +1,7 @@
 using System.Text;
 using DIR.Lib;
+using SharpAstro.Fonts.Rendering;
+using SharpAstro.Fonts.Tables.Cmap;
 
 // Bakes the chess glyph set into .sdfg files (SdfGlyphDiskCache format) at build time, so
 // Chess.Web starts with a fully pre-rasterized MSDF atlas: the browser fetches these into the

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using DIR.Lib;
+using SharpAstro.Raster;
 using Layout = DIR.Lib.Layout;
 
 namespace Chess.Lib.UI;
