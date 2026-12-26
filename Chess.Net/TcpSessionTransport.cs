@@ -128,17 +128,25 @@ internal sealed class TcpSessionConnection : ISessionConnection
 
     private async Task ReadLoopAsync(CancellationToken ct)
     {
+        await ReadToEndAsync(_reader, _client, line => LineReceived?.Invoke(line), ct);
+        RaiseClosed();
+    }
+
+    /// <summary>
+    /// Reads the lines of a connection until nothing more is read, then disposes <paramref name="connection"/>.
+    /// Also when it was we who stopped (a line that is too long): the socket is closed, or the other side
+    /// never learns of it. Apart from the socket, so a test can hand it a reader of its own.
+    /// </summary>
+    internal static async Task ReadToEndAsync(TextReader reader, IDisposable connection, Action<string> onLine, CancellationToken ct)
+    {
         try
         {
-            await SessionProtocol.ReadLinesAsync(_reader, line => LineReceived?.Invoke(line), ct);
+            await SessionProtocol.ReadLinesAsync(reader, onLine, ct);
         }
         catch { /* socket error == peer gone */ }
         finally
         {
-            // Nothing more is read, also when it was we who stopped (a line that is too long): close the
-            // socket, or the other side never learns of it.
-            try { _client.Dispose(); } catch { }
-            RaiseClosed();
+            try { connection.Dispose(); } catch { }
         }
     }
 
