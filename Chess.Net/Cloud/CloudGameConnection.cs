@@ -100,6 +100,7 @@ public sealed class CloudGameConnection : ISessionConnection
             // subscription, and whether that echo beats this call's own response is not ours to
             // decide — so the only safe order is to have already claimed it.
             _accounted = after;
+            _notTaken = null;
         }
 
         var json = $"{{\"g\":{CloudJson.Quote(after)},\"n\":{n}}}";
@@ -111,7 +112,9 @@ public sealed class CloudGameConnection : ISessionConnection
         // subscription is about to deliver whatever really happened.
         lock (_lock)
         {
-            if (_accounted == after) _accounted = before;
+            // A reply that has come meanwhile says that it was taken, whatever became of the answer.
+            if (_accounted != after) return;
+            _accounted = before;
             _notTaken = after;
         }
     }
