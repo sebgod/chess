@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Chess.Net;
+namespace Chess.Lib;
 
 /// <summary>
 /// A name that another player gave, as a screen shows it. It comes over the network as whoever is there
@@ -24,11 +24,11 @@ public static class PlayerName
     /// <summary>
     /// <paramref name="name"/> on one line: without control characters, line ends and those that turn the
     /// writing direction, and cut at <see cref="MaxLength"/> or <see cref="MaxChars"/>, whichever comes
-    /// first. <see cref="Nobody"/> when nothing that can be seen is left.
+    /// first. <paramref name="nobody"/> when nothing that can be seen is left.
     /// </summary>
-    public static string Shown(string? name)
+    public static string Shown(string? name, string nobody = Nobody)
     {
-        if (string.IsNullOrWhiteSpace(name)) return Nobody;
+        if (string.IsNullOrWhiteSpace(name)) return nobody;
 
         var shown = new StringBuilder();
         var length = 0;
@@ -48,7 +48,7 @@ public static class PlayerName
                 visible |= IsVisible(rune);
             }
         }
-        return visible ? shown.ToString().Trim() : Nobody;
+        return visible ? shown.ToString().Trim() : nobody;
     }
 
     // Whether the rune puts something on the screen by itself. Zero-width characters, accents with

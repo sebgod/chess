@@ -1,5 +1,4 @@
 using Chess.Lib;
-using Chess.Net;
 using Shouldly;
 using Xunit;
 
@@ -28,6 +27,13 @@ public class PlayerNameTests
     [InlineData(null, "Player")]
     public void ANameIsShownOnOneLineAndWithoutWhatATerminalWouldActOn(string? given, string shown) =>
         PlayerName.Shown(given).ShouldBe(shown);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("   ")]
+    [InlineData("\u200b")]
+    public void AScreenMayCallSomebodyWithoutANameSomethingElse(string? given) =>
+        PlayerName.Shown(given, "Someone").ShouldBe("Someone");
 
     [Fact]
     public void ALongNameIsCutBetweenCharactersAndNotWithinOne()
