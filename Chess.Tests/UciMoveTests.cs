@@ -10,6 +10,29 @@ namespace Chess.Tests;
 
 public class UciMoveTests
 {
+    /// <summary>What <see cref="UciMove.Parse"/> takes and what it throws on, as an answer.</summary>
+    [Theory]
+    [InlineData("e2e4", true)]
+    [InlineData("a7a8q", true)]
+    [InlineData("", false)]
+    [InlineData("e2e", false)]
+    [InlineData("e2e4e5", false)]
+    [InlineData("i2e4", false)]
+    [InlineData("e0e4", false)]
+    [InlineData("e2h9", false)]
+    [InlineData("E2E4", false)]
+    [InlineData("a7a8k", false)]
+    [InlineData("0000", false)]
+    public void TryParse_IsParseWithoutTheError(string move, bool isOne)
+    {
+        UciMove.TryParse(move, out var action).ShouldBe(isOne);
+
+        if (isOne)
+            action.ShouldBe(UciMove.Parse(move));
+        else
+            Should.Throw<FormatException>(() => UciMove.Parse(move));
+    }
+
     [Theory]
     [InlineData("e2e4", File.E, Rank.R2, File.E, Rank.R4, PieceType.None)]
     [InlineData("e7e5", File.E, Rank.R7, File.E, Rank.R5, PieceType.None)]

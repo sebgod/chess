@@ -200,7 +200,7 @@ internal static partial class CloudCourier
 
                 var host = Str(row, "host");
                 var gameId = Str(row, "gameId");
-                if (host.Length == 0 || gameId.Length == 0) continue;
+                if (host.Length == 0 || !GameLinkCodec.IsCloudGameId(gameId)) continue;
 
                 rows.Add(new OpenGame(host, gameId, Str(row, "name"), Str(row, "color"),
                     row.TryGetProperty("updated", out var u) && u.TryGetInt64(out var ms) ? ms : 0));

@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Net;
 using System.Threading.Tasks;
 using Chess.Lib;
 using Chess.Net;
@@ -114,6 +115,36 @@ public class LanLobbyTests
         bob.Session!.LocalSide.ShouldBe(Side.Black);
         alice.Session!.PeerName.ShouldBe("Bob");
         bob.Session!.PeerName.ShouldBe("Alice");
+    }
+
+    /// <summary>
+    /// A player's invite comes with the connection. One that says nothing keeps nobody out: it is closed when the next
+    /// connection comes, and when we invite somebody ourselves.
+    /// </summary>
+    [Fact]
+    public async Task ASilentConnection_GivesItsPlaceUp()
+    {
+        var bus = new FakeLanBus();
+        var (alice, bob) = TwoVisiblePeers(bus, new FakeTimeProvider());
+        await using var _a = alice; await using var _b = bob;
+        var stranger = bus.CreateNode("192.168.1.66", 40066);
+        var bobs = new IPEndPoint(IPAddress.Parse("192.168.1.20"), 40002);
+
+        var first = await stranger.Session.ConnectAsync(bobs);
+        var second = await stranger.Session.ConnectAsync(bobs);
+        first.IsConnected.ShouldBeFalse();
+        second.IsConnected.ShouldBeTrue();
+
+        alice.Invite(alice.Peers.Single(p => p.Id == "bob"));
+        second.IsConnected.ShouldBeFalse();
+        bob.Incoming.ShouldNotBeNull().PeerName.ShouldBe("Alice");
+
+        bob.Decline();
+        alice.Cancel();
+        var third = await stranger.Session.ConnectAsync(bobs);
+        bob.Invite(bob.Peers.Single(p => p.Id == "alice"));
+        third.IsConnected.ShouldBeFalse();
+        alice.Incoming.ShouldNotBeNull().PeerName.ShouldBe("Bob");
     }
 
     /// <summary>The invite says the name once more, over the game's own connection, and what another

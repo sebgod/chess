@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using Chess.Lib;
+using Chess.UCI;
 
 namespace Chess.Net;
 
@@ -17,6 +18,9 @@ public sealed class NetworkSession : IDisposable
     private readonly ConcurrentQueue<string> _incomingMoves = new();
     private volatile bool _peerLeft;
 
+    /// <summary>The most moves that wait to be drained: a whole game, which a resumed one brings at once.</summary>
+    public const int MaxWaiting = GameLinkCodec.MaxPlies;
+
     /// <summary>The colour THIS end plays.</summary>
     public Side LocalSide { get; }
 
@@ -26,7 +30,8 @@ public sealed class NetworkSession : IDisposable
     /// <summary>The peer's display name (for status/chrome).</summary>
     public string PeerName { get; }
 
-    /// <summary>True once the peer resigned or the socket dropped — the game should unwind to menu.</summary>
+    /// <summary>True once the peer resigned, the socket dropped or more than <see cref="MaxWaiting"/> moves wait — the
+    /// game should unwind to menu.</summary>
     public bool PeerLeft => _peerLeft;
 
     /// <summary>True when the peer has sent a move we haven't drained yet. Lets a host with no game
@@ -59,9 +64,10 @@ public sealed class NetworkSession : IDisposable
         var msg = SessionProtocol.Parse(line);
         switch (msg.Kind)
         {
-            case SessionMessageKind.Move:
+            case SessionMessageKind.Move when _incomingMoves.Count < MaxWaiting:
                 _incomingMoves.Enqueue(msg.Move);
                 break;
+            case SessionMessageKind.Move:
             case SessionMessageKind.Resign:
                 _peerLeft = true;
                 break;

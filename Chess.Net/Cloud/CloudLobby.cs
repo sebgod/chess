@@ -308,7 +308,7 @@ public sealed class CloudLobby : ILobby
         public static OpenGame? From(string host, JsonElement row)
         {
             var gameId = CloudJson.StringOr(row, "gameId");
-            if (host.Length == 0 || gameId.Length == 0) return null;
+            if (host.Length == 0 || !GameLinkCodec.IsCloudGameId(gameId)) return null;
 
             return new OpenGame(host, gameId,
                 CloudJson.StringOr(row, "name"),

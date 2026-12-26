@@ -68,6 +68,24 @@ public class CloudLobbyTests
         bob.Peers.Select(p => p.Id).ShouldBe(["alice"]);
     }
 
+    /// <summary>A row is what its poster wrote, and the id in it becomes a path: only one that names a game is listed.</summary>
+    [Theory]
+    [InlineData("abc-DEF_123", true)]
+    [InlineData("games/../open", false)]
+    [InlineData("abc?x=1", false)]
+    [InlineData("abc.json", false)]
+    [InlineData("a b", false)]
+    public async Task Peers_ListOnlyRowsThatNameAGame(string gameId, bool listed)
+    {
+        var (store, alice, bob) = TwoPlayers();
+        await using var _a = alice; await using var _b = bob;
+        await using var eve = new InMemoryCloudDatabase(store, "eve");
+
+        (await eve.SetAsync("open/eve", $"{{\"gameId\":\"{gameId}\",\"name\":\"Eve\",\"color\":\"w\",\"updated\":{{\".sv\":\"timestamp\"}}}}")).ShouldBeTrue();
+
+        alice.Peers.Any(p => p.Id == "eve").ShouldBe(listed);
+    }
+
     /// <summary>The colour is in the label because it is the one thing a joiner cannot choose, and
     /// finding out after joining would be worse.</summary>
     [Fact]
