@@ -41,6 +41,10 @@ public sealed class CloudGameConnection : ISessionConnection
     // one of those apart from the opponent's move.
     private string _accounted;
 
+    // The log of our last append that came back as not taken. That is said of one whose answer was lost, too, and then
+    // the row holds it after all: what tells our own ply apart from the opponent's in that case.
+    private string? _notTaken;
+
     private IDisposable? _watch;
     private volatile bool _closed;
 
@@ -108,6 +112,7 @@ public sealed class CloudGameConnection : ISessionConnection
         lock (_lock)
         {
             if (_accounted == after) _accounted = before;
+            _notTaken = after;
         }
     }
 
@@ -129,6 +134,13 @@ public sealed class CloudGameConnection : ISessionConnection
 
         lock (_lock)
         {
+            if (_notTaken is { } ours && (moves == ours || moves.StartsWith(ours + ".", StringComparison.Ordinal)))
+            {
+                // Taken after all. The ply at that place is always the same side's, so it is ours.
+                _accounted = ours;
+                _notTaken = null;
+            }
+
             if (moves == _accounted) return; // our own append, echoed back
 
             if (!moves.StartsWith(_accounted, StringComparison.Ordinal))

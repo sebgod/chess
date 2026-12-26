@@ -43,9 +43,10 @@ public sealed class NetworkPlayer(NetworkSession session) : IEngineBasedPlayer
         if (!UciMove.TryParse(uci, out var action))
             return Over;
 
+        // Played, and as it was sent: a promotion of what is no pawn on its last rank is no move either.
         var plies = game.PlyCount;
         var (response, clips) = ui.TryPerformAction(action);
-        return game.PlyCount == plies ? Over : new PlayerMoveResult(response, clips);
+        return game.PlyCount > plies && UciMove.FormatPly(game.Plies[^1]) == uci ? new PlayerMoveResult(response, clips) : Over;
     }
 
     public ValueTask DisposeAsync()

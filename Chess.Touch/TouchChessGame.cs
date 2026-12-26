@@ -842,12 +842,14 @@ public sealed class TouchChessGame(ITouchPlatform platform)
     }
 
     // Sends a just-committed ply to the peer, if it was ours to send. The session applies moves from
-    // both sides through the same path, so "ours" is decided after the fact: once our move lands it
-    // is the remote's turn. A move the peer sent us is already theirs and must not be echoed back.
+    // both sides through the same path, so "ours" is decided after the fact, by the ply's place: White
+    // begins a network game, on a fresh board. Not by whose turn it is, which a mate leaves with the one
+    // who gave it and a stalemate with nobody. A move the peer sent us is already theirs and must not be
+    // echoed back.
     private void RelayIfOurs()
     {
         if (_netSession is null || _game is null || _game.Plies.Count == 0) return;
-        if (_game.CurrentSide != _netSession.RemoteSide) return;
+        if ((_game.Plies.Count % 2 == 1 ? Side.White : Side.Black) != _netSession.LocalSide) return;
 
         _netSession.SendMove(UciMove.FormatPly(_game.Plies[^1]));
     }
