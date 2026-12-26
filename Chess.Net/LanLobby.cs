@@ -265,7 +265,7 @@ public sealed class LanLobby : ILobby
         lock (_lock)
         {
             if (_state != LobbyState.Browsing) return;
-            _pendingPeerName = string.IsNullOrWhiteSpace(msg.Name) ? "Player" : msg.Name;
+            _pendingPeerName = PlayerName.Shown(msg.Name);
             var inviterColor = msg.Color == Side.None ? Side.White : msg.Color;
             _pendingLocalSide = inviterColor == Side.White ? Side.Black : Side.White; // opposite of inviter
             _incoming = new IncomingInvite(_pendingPeerName, _pendingLocalSide);

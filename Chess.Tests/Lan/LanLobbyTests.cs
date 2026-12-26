@@ -116,6 +116,26 @@ public class LanLobbyTests
         bob.Session!.PeerName.ShouldBe("Alice");
     }
 
+    /// <summary>The invite says the name once more, over the game's own connection, and what another
+    /// player typed there is what a terminal prints here.</summary>
+    [Fact]
+    public async Task AnInvitersNameIsShownAsPlainText()
+    {
+        var bus = new FakeLanBus();
+        var time = new FakeTimeProvider();
+        await using var alice = MakePeer(bus, time, "192.168.1.10", 40001, "alice", "Al\u001b[2Jice", Side.White);
+        await using var bob = MakePeer(bus, time, "192.168.1.20", 40002, "bob", "Bob", Side.White);
+        alice.Start();
+        bob.Start();
+
+        alice.Invite(alice.Peers.Single(p => p.Id == "bob"));
+
+        bob.Incoming.ShouldNotBeNull().PeerName.ShouldBe("Al [2Jice");
+        bob.Accept();
+        bob.Session.ShouldNotBeNull().PeerName.ShouldBe("Al [2Jice");
+        bob.Peers.ShouldAllBe(p => !p.Label.Contains('\u001b'));
+    }
+
     [Fact]
     public async Task InviterChoosingBlack_MakesInviteeWhite()
     {
