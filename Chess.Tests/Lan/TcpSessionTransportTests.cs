@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using Chess.Net;
@@ -14,11 +15,14 @@ public class TcpSessionTransportTests
     public async Task ALineThatIsTooLongClosesTheConnection()
     {
         var connection = new Disposable();
+        // Collected, not failed on: ReadToEndAsync swallows whatever the callback throws.
+        var lines = new List<string>();
 
         await TcpSessionConnection.ReadToEndAsync(
             new StringReader(new string('x', SessionProtocol.MaxLineLength + 1)), connection,
-            _ => Assert.Fail("there was no line"), TestContext.Current.CancellationToken);
+            lines.Add, TestContext.Current.CancellationToken);
 
+        lines.ShouldBeEmpty();
         connection.Disposed.ShouldBeTrue();
     }
 
