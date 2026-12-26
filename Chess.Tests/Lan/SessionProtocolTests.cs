@@ -107,9 +107,9 @@ public class SessionProtocolTests
         var longest = new string('x', SessionProtocol.MaxLineLength);
         var lines = new List<string>();
 
-        await SessionProtocol.ReadLinesAsync(new StringReader($"{invite}\n{longest}\n{longest}x\nnever read"), lines.Add, TestContext.Current.CancellationToken);
+        await SessionProtocol.ReadLinesAsync(new StringReader($"{invite}\n{longest}\n{longest}\r\n{longest}x\nnever read"), lines.Add, TestContext.Current.CancellationToken);
 
-        lines.ShouldBe([invite, longest]);
+        lines.ShouldBe([invite, longest, longest]);
     }
 
     /// <summary>Whoever sends a line without an end is not listened to for longer than a line may be.</summary>
@@ -123,6 +123,7 @@ public class SessionProtocolTests
         endless.Read.ShouldBeLessThan(2 * SessionProtocol.MaxLineLength);
     }
 
+    /// <summary>Ends only far past the bound, so that a lost bound fails the test and does not fill the memory.</summary>
     private sealed class Endless : TextReader
     {
         public new int Read { get; private set; }
@@ -130,6 +131,7 @@ public class SessionProtocolTests
         public override ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (Read >= 4 * SessionProtocol.MaxLineLength) return new(0);
             buffer.Span.Fill('x');
             Read += buffer.Length;
             return new(buffer.Length);

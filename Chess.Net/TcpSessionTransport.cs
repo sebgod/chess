@@ -133,7 +133,13 @@ internal sealed class TcpSessionConnection : ISessionConnection
             await SessionProtocol.ReadLinesAsync(_reader, line => LineReceived?.Invoke(line), ct);
         }
         catch { /* socket error == peer gone */ }
-        finally { RaiseClosed(); }
+        finally
+        {
+            // Nothing more is read, also when it was we who stopped (a line that is too long): close the
+            // socket, or the other side never learns of it.
+            try { _client.Dispose(); } catch { }
+            RaiseClosed();
+        }
     }
 
     private void RaiseClosed()
