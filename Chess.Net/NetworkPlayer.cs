@@ -12,11 +12,14 @@ namespace Chess.Net;
 /// The remote opponent as an <see cref="IEngineBasedPlayer"/> — a drop-in for <c>UciPlayer</c> in the
 /// engine-shaped slot of <c>GameLoop</c>. On the remote side's turn it drains one move the peer sent
 /// and applies it via <see cref="GameUI.TryPerformAction"/> (the exact poll shape as
-/// <c>UciPlayer.TryMakeMove</c>); otherwise it's idle. If the peer leaves, it unwinds to the menu.
+/// <c>UciPlayer.TryMakeMove</c>); otherwise it's idle. If the peer leaves, it unwinds to the menu, and it
+/// does the same for a move that is none: the peer's side has checked it too, so there is no game to go on with.
 /// Owns the <see cref="NetworkSession"/>'s disposal (GameLoop calls DisposeAsync in its finally).
 /// </summary>
 public sealed class NetworkPlayer(NetworkSession session) : IEngineBasedPlayer
 {
+    private static readonly PlayerMoveResult Over = new(UIResponse.NeedsRestart, ImmutableArray<RectInt>.Empty);
+
     private readonly Side _remoteSide = session.RemoteSide;
 
     public Task InitAsync(string? initialFen, CancellationToken ct = default) => Task.CompletedTask;
@@ -28,7 +31,7 @@ public sealed class NetworkPlayer(NetworkSession session) : IEngineBasedPlayer
     public PlayerMoveResult? TryMakeMove(GameUI ui)
     {
         if (session.PeerLeft)
-            return new PlayerMoveResult(UIResponse.NeedsRestart, ImmutableArray<RectInt>.Empty);
+            return Over;
 
         var game = ui.Game;
         if (game.CurrentSide != _remoteSide || game.IsFinished)
@@ -37,9 +40,13 @@ public sealed class NetworkPlayer(NetworkSession session) : IEngineBasedPlayer
         if (!session.TryDequeueMove(out var uci))
             return null;
 
-        var action = UciMove.Parse(uci);
+        if (!UciMove.TryParse(uci, out var action))
+            return Over;
+
+        // Played, and as it was sent: a promotion of what is no pawn on its last rank is no move either.
+        var plies = game.PlyCount;
         var (response, clips) = ui.TryPerformAction(action);
-        return new PlayerMoveResult(response, clips);
+        return game.PlyCount > plies && UciMove.FormatPly(game.Plies[^1]) == uci ? new PlayerMoveResult(response, clips) : Over;
     }
 
     public ValueTask DisposeAsync()

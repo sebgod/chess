@@ -41,6 +41,10 @@ public sealed class CloudGameConnection : ISessionConnection
     // one of those apart from the opponent's move.
     private string _accounted;
 
+    // The log of our last append that came back as not taken. That is said of one whose answer was lost, too, and then
+    // the row holds it after all: what tells our own ply apart from the opponent's in that case.
+    private string? _notTaken;
+
     private IDisposable? _watch;
     private volatile bool _closed;
 
@@ -96,6 +100,7 @@ public sealed class CloudGameConnection : ISessionConnection
             // subscription, and whether that echo beats this call's own response is not ours to
             // decide — so the only safe order is to have already claimed it.
             _accounted = after;
+            _notTaken = null;
         }
 
         var json = $"{{\"g\":{CloudJson.Quote(after)},\"n\":{n}}}";
@@ -107,7 +112,10 @@ public sealed class CloudGameConnection : ISessionConnection
         // subscription is about to deliver whatever really happened.
         lock (_lock)
         {
-            if (_accounted == after) _accounted = before;
+            // A reply that has come meanwhile says that it was taken, whatever became of the answer.
+            if (_accounted != after) return;
+            _accounted = before;
+            _notTaken = after;
         }
     }
 
@@ -129,6 +137,13 @@ public sealed class CloudGameConnection : ISessionConnection
 
         lock (_lock)
         {
+            if (_notTaken is { } ours && (moves == ours || moves.StartsWith(ours + ".", StringComparison.Ordinal)))
+            {
+                // Taken after all. The ply at that place is always the same side's, so it is ours.
+                _accounted = ours;
+                _notTaken = null;
+            }
+
             if (moves == _accounted) return; // our own append, echoed back
 
             if (!moves.StartsWith(_accounted, StringComparison.Ordinal))
