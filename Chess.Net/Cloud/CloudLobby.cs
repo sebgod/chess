@@ -213,7 +213,7 @@ public sealed class CloudLobby : ILobby
         // Stop advertising a game that now has two players. Our own row, so ours to remove; a failure
         // is survivable (the claimer already has the game, and a stale row self-heals).
         _ = _db.RemoveAsync($"open/{_db.Uid}");
-        Connect(gameId, _preferredColor, CloudJson.StringOr(them, "name", "Player"),
+        Connect(gameId, _preferredColor, PlayerName.Shown(CloudJson.StringOr(them, "name")),
             known: CloudJson.StringOr(doc.RootElement, "g"));
     }
 
