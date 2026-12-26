@@ -1,4 +1,8 @@
 using System;
+using System.IO;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using Chess.Lib;
 
 namespace Chess.Net;
@@ -51,6 +55,10 @@ public static class SessionProtocol
     /// <summary>Protocol version — bumped on an incompatible wire change.</summary>
     public const int Version = 1;
 
+    /// <summary>The longest line that is read. The invite of a player whose name is all emoji has a few
+    /// thousand characters; the rest are far shorter.</summary>
+    public const int MaxLineLength = 16 * 1024;
+
     private const string ColorWhite = "white";
     private const string ColorBlack = "black";
 
@@ -64,6 +72,32 @@ public static class SessionProtocol
     public static string EncodeMove(string uci) => $"{Magic} {Version} MOVE {uci}";
 
     public static string EncodeResign() => $"{Magic} {Version} RESIGN";
+
+    /// <summary>
+    /// Hands each line of <paramref name="reader"/> to <paramref name="onLine"/>, until the other side closes
+    /// or sends one that is longer than <see cref="MaxLineLength"/>: that is no player of ours, and nothing
+    /// more is read from it.
+    /// </summary>
+    public static async Task ReadLinesAsync(TextReader reader, Action<string> onLine, CancellationToken ct)
+    {
+        var line = new StringBuilder();
+        var buffer = new char[1024];
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory(), ct)) > 0)
+        {
+            for (var i = 0; i < read; i++)
+            {
+                if (buffer[i] == '\n')
+                {
+                    onLine(line.ToString());
+                    line.Clear();
+                }
+                else if (line.Length == MaxLineLength) return;
+                else if (buffer[i] != '\r') line.Append(buffer[i]);
+            }
+        }
+        if (line.Length > 0) onLine(line.ToString());
+    }
 
     /// <summary>Parses one line. Returns <see cref="SessionMessageKind.Unknown"/> for anything that
     /// isn't a well-formed message of ours (never throws).</summary>
