@@ -1,3 +1,9 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Chess.Lib;
 using Chess.Net;
 using Shouldly;
@@ -78,5 +84,55 @@ public class SessionProtocolTests
     public void Parse_ForeignOrGarbled_ReturnsUnknown(string line)
     {
         SessionProtocol.Parse(line).Kind.ShouldBe(SessionMessageKind.Unknown);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("one\ntwo\r\n", "one", "two")]
+    [InlineData("one\n\nthe last has no end", "one", "", "the last has no end")]
+    public async Task Lines_AreHandedOnOneByOne(string sent, params string[] expected)
+    {
+        var lines = new List<string>();
+
+        await SessionProtocol.ReadLinesAsync(new StringReader(sent), lines.Add, TestContext.Current.CancellationToken);
+
+        lines.ShouldBe(expected);
+    }
+
+    /// <summary>The invite of a player whose whole name is the longest emoji there are still fits.</summary>
+    [Fact]
+    public async Task ALineIsReadUpToTheLongestThatIsOurs()
+    {
+        var invite = SessionProtocol.EncodeInvite("peer-1", string.Concat(Enumerable.Repeat("👩🏽‍👩🏽‍👧🏽‍👦🏽", PlayerName.MaxLength)), Side.White);
+        var longest = new string('x', SessionProtocol.MaxLineLength);
+        var lines = new List<string>();
+
+        await SessionProtocol.ReadLinesAsync(new StringReader($"{invite}\n{longest}\n{longest}x\nnever read"), lines.Add, TestContext.Current.CancellationToken);
+
+        lines.ShouldBe([invite, longest]);
+    }
+
+    /// <summary>Whoever sends a line without an end is not listened to for longer than a line may be.</summary>
+    [Fact]
+    public async Task ALineWithoutEndEndsTheReading()
+    {
+        var endless = new Endless();
+
+        await SessionProtocol.ReadLinesAsync(endless, _ => Assert.Fail("there was no line"), TestContext.Current.CancellationToken);
+
+        endless.Read.ShouldBeLessThan(2 * SessionProtocol.MaxLineLength);
+    }
+
+    private sealed class Endless : TextReader
+    {
+        public new int Read { get; private set; }
+
+        public override ValueTask<int> ReadAsync(Memory<char> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            buffer.Span.Fill('x');
+            Read += buffer.Length;
+            return new(buffer.Length);
+        }
     }
 }

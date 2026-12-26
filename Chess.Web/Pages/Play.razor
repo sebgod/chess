@@ -1410,8 +1410,7 @@
 
         // Seated but nameless is possible — a name is optional on the wire — so this says "your
         // opponent" rather than printing an empty string or a placeholder.
-        var opponent = _cloudRow?.NameOf(opponentSide);
-        return $"Waiting for {(string.IsNullOrWhiteSpace(opponent) ? "your opponent" : opponent)}…";
+        return $"Waiting for {PlayerName.Shown(_cloudRow?.NameOf(opponentSide), "your opponent")}…";
     }
 
     // ---- The cloud lobby ------------------------------------------------------------------------

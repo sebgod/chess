@@ -47,14 +47,23 @@ public sealed class TcpSessionTransport : ISessionTransport
     {
         while (!ct.IsCancellationRequested)
         {
+            TcpClient client;
             try
             {
-                var client = await _listener.AcceptTcpClientAsync(ct);
-                ConnectionAccepted?.Invoke(new TcpSessionConnection(client));
+                client = await _listener.AcceptTcpClientAsync(ct);
             }
             catch (OperationCanceledException) { break; }
             catch (ObjectDisposedException) { break; }
-            catch (SocketException) { /* transient — keep accepting */ }
+            catch (SocketException) { continue; /* transient — keep accepting */ }
+
+            try
+            {
+                ConnectionAccepted?.Invoke(new TcpSessionConnection(client));
+            }
+            catch
+            {
+                client.Dispose(); // whoever it was is gone again: the next one is still let in
+            }
         }
     }
 
@@ -121,12 +130,7 @@ internal sealed class TcpSessionConnection : ISessionConnection
     {
         try
         {
-            while (!ct.IsCancellationRequested)
-            {
-                var line = await _reader.ReadLineAsync(ct);
-                if (line is null) break; // peer closed the stream
-                LineReceived?.Invoke(line);
-            }
+            await SessionProtocol.ReadLinesAsync(_reader, line => LineReceived?.Invoke(line), ct);
         }
         catch { /* socket error == peer gone */ }
         finally { RaiseClosed(); }
