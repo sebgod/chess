@@ -7,6 +7,10 @@
     <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Chess.Tests" />
+  </ItemGroup>
+
   <!-- Chess.UCI (-> Chess.Lib -> DIR.Lib) gives us UciMove.Format/Parse + FormatMoves and the
        Chess.Lib.UI player interfaces the network players implement. Sockets come from the BCL
        (System.Net.Sockets), available on desktop AND net10.0-android, so no extra packages. -->
