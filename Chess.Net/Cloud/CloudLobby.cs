@@ -296,7 +296,7 @@ public sealed class CloudLobby : ILobby
 
         /// <summary>The poster, for a sentence — "Joining Ana…". Unnamed players are Player, as they
         /// are on the LAN.</summary>
-        public string PlayerName => Name.Length == 0 ? "Player" : Name;
+        public string PlayerName => Chess.Net.PlayerName.Shown(Name);
 
         /// <summary>What the lobby screen shows. The colour is part of it because it is the one thing
         /// a joiner cannot choose, and finding out only after joining would be worse.</summary>
