@@ -92,8 +92,11 @@ public static class SessionProtocol
                     onLine(line.ToString());
                     line.Clear();
                 }
-                else if (line.Length == MaxLineLength) return;
-                else if (buffer[i] != '\r') line.Append(buffer[i]);
+                else if (buffer[i] != '\r')
+                {
+                    if (line.Length == MaxLineLength) return;
+                    line.Append(buffer[i]);
+                }
             }
         }
         if (line.Length > 0) onLine(line.ToString());
