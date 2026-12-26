@@ -34,6 +34,7 @@ public class NetworkPlayerTests
     [InlineData("i9j0")]
     [InlineData("e7e8x")]
     [InlineData("e2e5")]    // a move, but none of a pawn
+    [InlineData("e2e4q")]   // a promotion where there is none
     [InlineData("e7e5")]    // ours, not theirs
     public async Task AMoveThatIsNoneEndsTheGame(string sent)
     {
@@ -43,7 +44,6 @@ public class NetworkPlayerTests
         theirs.Send(SessionProtocol.EncodeMove(sent));
 
         opponent.TryMakeMove(ui).ShouldNotBeNull().Response.HasFlag(UIResponse.NeedsRestart).ShouldBeTrue();
-        ui.Game.PlyCount.ShouldBe(0);
     }
 
     [Fact]

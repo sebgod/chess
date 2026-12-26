@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Chess.Lib;
 using Chess.Net;
@@ -153,6 +155,71 @@ public class CloudGameConnectionTests
         // Not "e2e4.d2d4": the refused ply was never ours to build on.
         store.Read($"{Path}/g").ShouldBe("\"d2d4\"");
         store.Read($"{Path}/n").ShouldBe("1");
+    }
+
+    /// <summary>
+    /// "Not taken" is also what the database says of an append whose answer was lost on the way, and that one the row
+    /// holds. Our own ply must not come back as the opponent's then, whether the row says so before the answer is given
+    /// up or after it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnAppendWhoseAnswerIsLost_IsStillOurOwn(bool landsLater)
+    {
+        var (store, _, blackConn) = TwoSeats();
+        var db = new LosingAnswers(new InMemoryCloudDatabase(store, "alice"), landsLater);
+        using var white = new NetworkSession(new CloudGameConnection(db, GameId), Side.White, "Bob");
+        using var black = new NetworkSession(blackConn, Side.Black, "Alice");
+
+        white.SendMove("e2e4");
+        await db.LandAsync();
+        white.HasIncomingMove.ShouldBeFalse();
+        black.TryDequeueMove(out var first).ShouldBeTrue();
+        first.ShouldBe("e2e4");
+
+        black.SendMove("e7e5");
+        white.TryDequeueMove(out var reply).ShouldBeTrue();
+        reply.ShouldBe("e7e5");
+        white.HasIncomingMove.ShouldBeFalse();
+
+        white.SendMove("g1f3");
+        await db.LandAsync();
+        store.Read($"{Path}/g").ShouldBe("\"e2e4.e7e5.g1f3\"");
+        white.PeerLeft.ShouldBeFalse();
+    }
+
+    /// <summary>A database that takes every append and answers none: at once, or once the client has given the answer up.</summary>
+    private sealed class LosingAnswers(ICloudDatabase inner, bool landsLater) : ICloudDatabase
+    {
+        private Func<Task>? _onItsWay;
+
+        public string Uid => inner.Uid;
+
+        public async Task<bool> UpdateAsync(string path, string json, CancellationToken ct = default)
+        {
+            if (landsLater)
+                _onItsWay = () => inner.UpdateAsync(path, json, ct);
+            else
+                await inner.UpdateAsync(path, json, ct);
+            return false;
+        }
+
+        public async Task LandAsync()
+        {
+            if (_onItsWay is { } land)
+            {
+                _onItsWay = null;
+                await land();
+            }
+        }
+
+        public Task<bool> SignInAsync(CancellationToken ct = default) => inner.SignInAsync(ct);
+        public Task<string?> GetAsync(string path, CancellationToken ct = default) => inner.GetAsync(path, ct);
+        public Task<bool> SetAsync(string path, string json, CancellationToken ct = default) => inner.SetAsync(path, json, ct);
+        public Task<bool> RemoveAsync(string path, CancellationToken ct = default) => inner.RemoveAsync(path, ct);
+        public IDisposable Watch(string path, Action<string?> onValue) => inner.Watch(path, onValue);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
 
     /// <summary>
