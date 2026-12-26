@@ -136,6 +136,32 @@ public class LanLobbyTests
         bob.Peers.ShouldAllBe(p => !p.Label.Contains('\u001b'));
     }
 
+    /// <summary>A name may be long on the network, and a menu has one line for it. Two players of one long
+    /// name are still told apart: what does that comes after the cut.</summary>
+    [Fact]
+    public async Task ALongNameIsCutInTheListAndTwoOfItAreStillToldApart()
+    {
+        var bus = new FakeLanBus();
+        var time = new FakeTimeProvider();
+        var name = new string('x', 500);
+        await using var alice = MakePeer(bus, time, "192.168.1.10", 40001, "alice", "Alice", Side.White);
+        await using var one = MakePeer(bus, time, "192.168.1.20", 40002, "one", name, Side.White);
+        alice.Start();
+        one.Start();
+
+        var cut = PlayerName.Shown(name);
+        cut.Length.ShouldBe(PlayerName.MaxLength + 1);
+        alice.Peers.Single().Label.ShouldBe(cut);
+
+        await using var two = MakePeer(bus, time, "192.168.1.30", 40003, "two", name, Side.White);
+        two.Start();
+
+        var labels = alice.Peers.Select(p => p.Label).ToArray();
+        labels.Length.ShouldBe(2);
+        labels.ShouldAllBe(l => l.StartsWith(cut + " ("));
+        labels.Distinct().Count().ShouldBe(2);
+    }
+
     [Fact]
     public async Task InviterChoosingBlack_MakesInviteeWhite()
     {

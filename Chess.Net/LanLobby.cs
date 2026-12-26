@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Threading.Tasks;
 using Chess.Lib;
@@ -72,10 +73,15 @@ public sealed class LanLobby : ILobby
             // ResolveLabels belongs here rather than in each front-end: it needs the WHOLE list to
             // decide how far to disambiguate, and it answers positionally, so pairing each label back
             // with its peer is precisely the step that was repeated in all three lobby screens.
-            var peers = _discovery.PeersOf(SessionProtocol.ServiceName);
+            // The names are cut before that, so that what tells two players of one name apart stays whole.
+            LanPeer[] peers = [.. _discovery.PeersOf(SessionProtocol.ServiceName).Select(p => p with
+            {
+                Name = PlayerName.Shown(p.Name),
+                MachineName = p.MachineName is { Length: > 0 } machine ? PlayerName.Shown(machine) : "",
+            })];
             var labels = LanPeer.ResolveLabels(peers);
-            var result = new LobbyPeer[peers.Count];
-            for (var i = 0; i < peers.Count; i++)
+            var result = new LobbyPeer[peers.Length];
+            for (var i = 0; i < peers.Length; i++)
                 result[i] = new LobbyPeer(peers[i].PeerId, labels[i]);
             return result;
         }

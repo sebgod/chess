@@ -95,6 +95,23 @@ public class CloudLobbyTests
         bob.Session!.PeerName.ShouldBe("Alice");
     }
 
+    /// <summary>The player who takes the seat writes their name into the game, and the one who posted it
+    /// reads it from there.</summary>
+    [Fact]
+    public async Task TheNameOfWhoeverTakesTheSeatIsShownAsPlainText()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
+        var store = new InMemoryCloudStore { Time = clock };
+        await using var alice = Player(store, "alice", "Alice", Side.White, clock);
+        await using var bob = Player(store, "bob", "Bo\u001b[2Jb", Side.White, clock);
+        alice.Start();
+        bob.Start();
+
+        bob.Invite(bob.Peers.Single(p => p.Id == "alice"));
+
+        alice.Session.ShouldNotBeNull().PeerName.ShouldBe("Bo [2Jb");
+    }
+
     [Fact]
     public async Task ConnectedSessions_ExchangeMovesBothWays()
     {
