@@ -95,20 +95,29 @@ public static class GameLinkCodec
             if (idx < 0 || pair[..idx] != CloudKey) continue;
 
             var value = pair[(idx + 1)..];
-            // A game id is ours to mint (see CloudCourier.NewGameId) and lands in a database path,
-            // so anything outside the alphabet it is minted from is a link to nothing -- reject it
-            // here rather than sending a malformed path to the database.
-            if (value.Length is 0 or > 64) return false;
-            foreach (var c in value)
-            {
-                if (!char.IsAsciiLetterOrDigit(c) && c != '-' && c != '_') return false;
-            }
+            if (!IsCloudGameId(value)) return false;
 
             gameId = value;
             return true;
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="value"/> is the id of a cloud game, wherever it came from: a link, or another
+    /// player's row of the lobby. A game id is ours to mint (see <see cref="NewCloudGameId"/>) and lands in a
+    /// database path, so anything outside the alphabet it is minted from names nothing -- reject it here
+    /// rather than sending a malformed path to the database.
+    /// </summary>
+    public static bool IsCloudGameId(string value)
+    {
+        if (value.Length is 0 or > 64) return false;
+        foreach (var c in value)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c != '-' && c != '_') return false;
+        }
+        return true;
     }
 
     /// <summary>

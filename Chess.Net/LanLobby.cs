@@ -95,14 +95,17 @@ public sealed class LanLobby : ILobby
     /// <summary>Invite a discovered peer to play (we become the inviter; our colour stands).</summary>
     public void Invite(LobbyPeer peer)
     {
+        ISessionConnection? silent;
         lock (_lock)
         {
             if (_state != LobbyState.Browsing) return;
+            silent = LetGo();
             _state = LobbyState.Inviting;
             _statusMessage = $"Inviting {peer.Label}…";
             _pendingPeerName = peer.Label;
             _pendingLocalSide = _preferredColor;
         }
+        silent?.Dispose();
 
         // Resolve the id back to a live peer only now. The list the user picked from was drawn a frame
         // ago, and a peer that has stopped beaconing since is already out of the table — which this
@@ -228,14 +231,7 @@ public sealed class LanLobby : ILobby
         lock (_lock)
         {
             if (_state == LobbyState.Connected) return;
-            conn = _pending;
-            if (conn is not null)
-            {
-                conn.LineReceived -= OnInviteReply;
-                conn.LineReceived -= OnInboundLine;
-                conn.Closed -= OnPendingClosed;
-                _pending = null;
-            }
+            conn = LetGo();
             _incoming = null;
             _state = LobbyState.Browsing;
             _statusMessage = null;
@@ -243,8 +239,24 @@ public sealed class LanLobby : ILobby
         conn?.Dispose();
     }
 
+    /// <summary>Lets go of the connection in hand, if there is one. Called under the lock; the caller disposes it
+    /// outside, since that re-enters callbacks.</summary>
+    private ISessionConnection? LetGo()
+    {
+        var conn = _pending;
+        if (conn is not null)
+        {
+            conn.LineReceived -= OnInviteReply;
+            conn.LineReceived -= OnInboundLine;
+            conn.Closed -= OnPendingClosed;
+            _pending = null;
+        }
+        return conn;
+    }
+
     private void OnInboundConnection(ISessionConnection conn)
     {
+        ISessionConnection? silent;
         lock (_lock)
         {
             // Entertain one invite at a time; if we're mid-anything, politely refuse.
@@ -254,10 +266,14 @@ public sealed class LanLobby : ILobby
                 conn.Dispose();
                 return;
             }
+            // One connection at a time is waited on. A player's invite comes with the connection, so one that has
+            // brought none by now gives its place to the next.
+            silent = LetGo();
             _pending = conn;
             conn.LineReceived += OnInboundLine;
             conn.Closed += OnPendingClosed;
         }
+        silent?.Dispose();
         // Outside the lock: the peer's INVITE is already sitting in the socket buffer, so this can
         // deliver it (and re-enter our handler) the moment it is called.
         conn.StartReceiving();

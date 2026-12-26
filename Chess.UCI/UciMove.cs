@@ -32,6 +32,24 @@ public static class UciMove
         return Action.DoMove(from, to);
     }
 
+    /// <summary>As <see cref="Parse"/>, for a move from elsewhere, where text that is no move is an answer and no error.</summary>
+    public static bool TryParse(string move, out Action action)
+    {
+        action = default;
+        if (move.Length is < 4 or > 5
+            || !IsSquare(move[0], move[1])
+            || !IsSquare(move[2], move[3])
+            || (move.Length == 5 && move[4] is not ('q' or 'r' or 'b' or 'n')))
+        {
+            return false;
+        }
+
+        action = Parse(move);
+        return true;
+    }
+
+    private static bool IsSquare(char file, char rank) => file is >= 'a' and <= 'h' && rank is >= '1' and <= '8';
+
     public static string Format(Action action)
     {
         var result = action.From.ToString() + action.To.ToString();
