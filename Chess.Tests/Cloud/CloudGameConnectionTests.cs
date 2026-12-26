@@ -159,60 +159,68 @@ public class CloudGameConnectionTests
 
     /// <summary>
     /// "Not taken" is also what the database says of an append whose answer was lost on the way, and that one the row
-    /// holds. Our own ply must not come back as the opponent's then, whether the row says so before the answer is given
-    /// up or after it.
+    /// holds. Our own ply must not come back as the opponent's then, whenever the answer is given up: before the row has
+    /// it, after that, or once the opponent has replied to it.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task AnAppendWhoseAnswerIsLost_IsStillOurOwn(bool landsLater)
+    [InlineData(GivenUp.BeforeItLands)]
+    [InlineData(GivenUp.OnceItHasLanded)]
+    [InlineData(GivenUp.AfterTheReply)]
+    public void AnAppendWhoseAnswerIsLost_IsStillOurOwn(GivenUp given)
     {
         var (store, _, blackConn) = TwoSeats();
-        var db = new LosingAnswers(new InMemoryCloudDatabase(store, "alice"), landsLater);
+        var db = new LosingAnswers(new InMemoryCloudDatabase(store, "alice"));
         using var white = new NetworkSession(new CloudGameConnection(db, GameId), Side.White, "Bob");
         using var black = new NetworkSession(blackConn, Side.Black, "Alice");
 
-        white.SendMove("e2e4");
-        await db.LandAsync();
-        white.HasIncomingMove.ShouldBeFalse();
-        black.TryDequeueMove(out var first).ShouldBeTrue();
-        first.ShouldBe("e2e4");
+        foreach (var (move, reply) in (ReadOnlySpan<(string, string)>)[("e2e4", "e7e5"), ("g1f3", "b8c6"), ("f1b5", "a7a6")])
+        {
+            white.SendMove(move);
+            if (given is GivenUp.BeforeItLands) db.GiveUp();
+            db.Land();
+            if (given is GivenUp.OnceItHasLanded) db.GiveUp();
+            white.HasIncomingMove.ShouldBeFalse($"{move} is our own");
+            black.TryDequeueMove(out var heard).ShouldBeTrue();
+            heard.ShouldBe(move);
 
-        black.SendMove("e7e5");
-        white.TryDequeueMove(out var reply).ShouldBeTrue();
-        reply.ShouldBe("e7e5");
-        white.HasIncomingMove.ShouldBeFalse();
+            black.SendMove(reply);
+            if (given is GivenUp.AfterTheReply) db.GiveUp();
+            white.TryDequeueMove(out var answer).ShouldBeTrue();
+            answer.ShouldBe(reply);
+            white.HasIncomingMove.ShouldBeFalse($"{reply} was the only one");
+        }
 
-        white.SendMove("g1f3");
-        await db.LandAsync();
-        store.Read($"{Path}/g").ShouldBe("\"e2e4.e7e5.g1f3\"");
+        store.Read($"{Path}/g").ShouldBe("\"e2e4.e7e5.g1f3.b8c6.f1b5.a7a6\"");
         white.PeerLeft.ShouldBeFalse();
+        black.PeerLeft.ShouldBeFalse();
     }
 
-    /// <summary>A database that takes every append and answers none: at once, or once the client has given the answer up.</summary>
-    private sealed class LosingAnswers(ICloudDatabase inner, bool landsLater) : ICloudDatabase
+    /// <summary>When the client gives up waiting for an append's answer.</summary>
+    public enum GivenUp
     {
-        private Func<Task>? _onItsWay;
+        BeforeItLands,
+        OnceItHasLanded,
+        AfterTheReply,
+    }
+
+    /// <summary>A database that takes every append and answers none: when it lands and when the answer is given up is the test's.</summary>
+    private sealed class LosingAnswers(ICloudDatabase inner) : ICloudDatabase
+    {
+        private Func<Task> _land = () => Task.CompletedTask;
+        private TaskCompletionSource<bool> _answer = new TaskCompletionSource<bool>();
 
         public string Uid => inner.Uid;
 
-        public async Task<bool> UpdateAsync(string path, string json, CancellationToken ct = default)
+        public Task<bool> UpdateAsync(string path, string json, CancellationToken ct = default)
         {
-            if (landsLater)
-                _onItsWay = () => inner.UpdateAsync(path, json, ct);
-            else
-                await inner.UpdateAsync(path, json, ct);
-            return false;
+            _land = () => inner.UpdateAsync(path, json, ct);
+            _answer = new TaskCompletionSource<bool>();
+            return _answer.Task;
         }
 
-        public async Task LandAsync()
-        {
-            if (_onItsWay is { } land)
-            {
-                _onItsWay = null;
-                await land();
-            }
-        }
+        // The store delivers on the calling thread, so both are over when they return.
+        public void Land() => _land().IsCompletedSuccessfully.ShouldBeTrue();
+        public void GiveUp() => _answer.SetResult(false);
 
         public Task<bool> SignInAsync(CancellationToken ct = default) => inner.SignInAsync(ct);
         public Task<string?> GetAsync(string path, CancellationToken ct = default) => inner.GetAsync(path, ct);
