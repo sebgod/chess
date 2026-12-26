@@ -1551,7 +1551,7 @@
     string LobbyItemText(CloudCourier.OpenGame row) =>
         row.Host == CloudCourier.Uid
             ? $"Your game — waiting for an opponent (you are {row.PosterSide})"
-            : $"{(string.IsNullOrWhiteSpace(row.Name) ? "Someone" : row.Name)} — you would play {row.JoinerSide}";
+            : $"{PlayerName.Shown(row.Name, "Someone")} — you would play {row.JoinerSide}";
 
     async Task ConfirmLobbyAsync(int selected)
     {
