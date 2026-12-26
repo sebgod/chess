@@ -112,6 +112,20 @@ public class CloudLobbyTests
         alice.Session.ShouldNotBeNull().PeerName.ShouldBe("Bo [2Jb");
     }
 
+    /// <summary>A posted game carries its poster's name, and the lobby lists it before anybody joins.</summary>
+    [Fact]
+    public async Task TheNameOnAPostedGameIsShownAsPlainText()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
+        var store = new InMemoryCloudStore { Time = clock };
+        await using var alice = Player(store, "alice", "Al\u001b[2Jice", Side.White, clock);
+        await using var bob = Player(store, "bob", "Bob", Side.White, clock);
+        alice.Start();
+        bob.Start();
+
+        bob.Peers.Single().Label.ShouldBe("Al [2Jice — you play Black");
+    }
+
     [Fact]
     public async Task ConnectedSessions_ExchangeMovesBothWays()
     {
