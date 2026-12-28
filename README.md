@@ -89,8 +89,8 @@ game in the app rather than a browser. It is **never** registered automatically 
 folder rather than an installer, so claiming a URL scheme is an explicit, reversible action:
 
 ```bash
-chess-gui --register-protocol      # per-user; no admin needed
-chess-gui --unregister-protocol
+./Chess.GUI --register-protocol      # per-user; no admin needed
+./Chess.GUI --unregister-protocol
 ```
 
 Windows writes `HKCU\Software\Classes\chess`; Linux writes a `.desktop` file under
@@ -109,7 +109,7 @@ over LAN.
 | `Ctrl+L` | Copy the reply link for the game as it stands |
 | `Ctrl+O` | Open a link your opponent sent you |
 
-Or start straight from a link: `chess-console --link "https://sebgod.github.io/chess/#g=e2e4"`.
+Or start straight from a link: `./Chess.Console --link "https://sebgod.github.io/chess/#g=e2e4"`.
 
 The copy goes through the terminal's own clipboard (OSC 52), which works over SSH but is disabled by
 default in a few terminals — if nothing lands, that is a terminal setting, not an error the app can
