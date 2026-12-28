@@ -33,6 +33,7 @@ env:
   # Directory.Build.props (resolved in `test` below) and is NOT restated here -- an older
   # layout in the siblings declared it in both places and they drifted.
   #   Version     = X.Y.<run_number>+<sha>   informational, what `--version` shows
+  #                 (the SDK adds the commit once more by itself, so the publish steps switch that off)
   #   FileVersion = X.Y.<run_number>.<attempt>
   # A re-run of the same run_number therefore differs only in the attempt component.
   VERSION_REV: ${{ github.run_attempt }}
@@ -252,10 +253,10 @@ jobs:
     # `shell: bash` is load-bearing on the windows legs: the default there is PowerShell, which
     # does not expand ${VERSION_PREFIX} and would publish a literal string as the version.
     - name: Publish Chess.Console
-      run: dotnet publish Chess.Console/Chess.Console.csproj -r ${{ matrix.rid }} -c Release -p:Version=${VERSION_PREFIX}${VERSION_HASH} -p:FileVersion=${VERSION_PREFIX}.${VERSION_REV}
+      run: dotnet publish Chess.Console/Chess.Console.csproj -r ${{ matrix.rid }} -c Release -p:Version=${VERSION_PREFIX}${VERSION_HASH} -p:FileVersion=${VERSION_PREFIX}.${VERSION_REV} -p:IncludeSourceRevisionInInformationalVersion=false
       shell: bash
     - name: Publish Chess.GUI
-      run: dotnet publish Chess.GUI/Chess.GUI.csproj -r ${{ matrix.rid }} -c Release -p:Version=${VERSION_PREFIX}${VERSION_HASH} -p:FileVersion=${VERSION_PREFIX}.${VERSION_REV}
+      run: dotnet publish Chess.GUI/Chess.GUI.csproj -r ${{ matrix.rid }} -c Release -p:Version=${VERSION_PREFIX}${VERSION_HASH} -p:FileVersion=${VERSION_PREFIX}.${VERSION_REV} -p:IncludeSourceRevisionInInformationalVersion=false
       shell: bash
     # retention-days is explicit because the default is 90, and six RIDs x two apps x every
     # push to main is how this repo accumulated 3.92 GB of live artifacts. 14 days outlives any
@@ -310,7 +311,8 @@ jobs:
           $arch = $rid -replace '^win-', ''
           Write-Host "::group::$rid"
           dotnet publish Chess.GUI/Chess.GUI.csproj -r $rid -c Release `
-            -p:Version="$env:VERSION_PREFIX$env:VERSION_HASH" -p:FileVersion="$env:VERSION_PREFIX.$env:VERSION_REV"
+            -p:Version="$env:VERSION_PREFIX$env:VERSION_HASH" -p:FileVersion="$env:VERSION_PREFIX.$env:VERSION_REV" `
+            -p:IncludeSourceRevisionInInformationalVersion=false
           if ($LASTEXITCODE -ne 0) { throw "publish failed for $rid" }
           ./packaging/windows/msix/build-msix.ps1 `
             -PublishDir "Chess.GUI/bin/Release/net10.0/$rid/publish" `
