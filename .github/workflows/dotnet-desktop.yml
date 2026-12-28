@@ -504,14 +504,26 @@ jobs:
     env:
       VERSION_PREFIX: ${{ needs.test.outputs.version-prefix }}
     steps:
+    # The desktop builds only: the twelve archives README.md lists. The store packages and the iPad build
+    # (chess-msix, chess-aab, chess-ios-ipa) stay artifacts of the run: none of them can be installed from a
+    # release page as it is (packaging/windows/msix/README.md, packaging/android/README.md, docs/ios.md), and
+    # this job does not wait for the jobs that make them.
     - uses: actions/download-artifact@v8
       with:
         path: artifacts
+        pattern: chess-console-*
+    - uses: actions/download-artifact@v8
+      with:
+        path: artifacts
+        pattern: chess-gui-*
+    # An uploaded artifact keeps no file modes, so the Linux and macOS programs arrive without their
+    # executable bit. It is set again here.
     - name: Create release archives
       run: |
         cd artifacts
         for dir in chess-*/; do
           name="${dir%/}"
+          find "$dir" -maxdepth 1 -type f \( -name Chess.Console -o -name Chess.GUI -o -name chess-engine \) -exec chmod +x {} +
           tar -czf "../${name}.tar.gz" -C "$dir" .
         done
     # SharpAstro/action-gh-release, not softprops/action-gh-release, and the fork IS the point.
