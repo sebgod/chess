@@ -675,14 +675,9 @@ and a rules suite that only models outsiders will keep saying so.
 
 The second lesson is that **nothing deployed the rules**. They were tested on every push and shipped
 by hand, so the file in the repository and the boundary actually enforcing anything were only ever
-related by somebody remembering. The `rules` job now deploys what it has just tested, on a push to
-main, skipping with a notice when there is no `FIREBASE_TOKEN` — a fork has no project to deploy to.
-Enabling it is two commands and no console:
-
-```bash
-firebase login:ci             # browser consent, prints a token
-gh secret set FIREBASE_TOKEN  # paste it
-```
+related by somebody remembering. The `rules-upload` job now deploys what it has just tested, on a push to
+main. No key is stored for it: Google lets in that workflow on main, and nothing else
+([google-ops.md](google-ops.md#the-upload-has-no-stored-key-2026-12-29)).
 
 The fix above was deployed by hand (`firebase deploy --only database`) and then **verified against
 the live database**, not just the emulator: all four attacks refused, a legal game still playable, the

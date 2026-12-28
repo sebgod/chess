@@ -208,25 +208,42 @@ jobs:
     - run: npm ci
     - run: npm test
 
-    # The rules ARE the security boundary, and until 2026-09-14 nothing shipped them: the file was
-    # tested here on every push and deployed by hand, which is a drift waiting to happen -- and did.
-    # Deploying from the same job that just tested the same file is the point; a deploy gated on a
-    # green suite cannot ship rules the suite has not seen.
-    #
-    # Absent secret = skip, like FIREBASE_CONFIG: a fork has no project to deploy to, and that is
-    # normal rather than broken. To enable it, once:
-    #     firebase login:ci            # prints a token; browser consent, no console
-    #     gh secret set FIREBASE_TOKEN # paste it
-    - name: Deploy the rules
-      if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-      env:
-        FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
-      run: |
-        if [ -z "$FIREBASE_TOKEN" ]; then
-          echo "::notice::No FIREBASE_TOKEN secret. The rules were tested but not deployed."
-          exit 0
-        fi
-        npx firebase deploy --only database --project chess-app-bce7a --non-interactive
+  # The rules ARE the security boundary, and until 2026-09-14 nothing shipped them: the file was tested on every push and
+  # deployed by hand, and the two drifted apart. This job uploads what main has by then, and tests exactly that first: a run
+  # that was overtaken, or is started again later, cannot bring older rules back, and no rules go live that the suite has not
+  # seen.
+  #
+  # No key or token is stored for it. GitHub signs who a run is, and Google lets in this workflow on main and nothing else
+  # (`firebase.ci` in cloud.json, docs/google-ops.md). A fork has no project to upload to; here it is never skipped quietly.
+  rules-upload:
+    needs: rules
+    if: github.repository == 'sebgod/chess' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: chess-rules-upload
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: firebase
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: main
+        persist-credentials: false
+    - uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: '21'
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+    # The pinned packages, and none of their install scripts: this job may sign in.
+    - run: npm ci --ignore-scripts
+    - run: npm test
+    - run: node ci-login.mjs
+    - run: npx --no-install firebase deploy --only database --project chess-app-bce7a --non-interactive
 
   publish:
     needs: test

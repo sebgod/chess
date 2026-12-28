@@ -7,11 +7,17 @@
     "apps": [
       { "platform": "WEB", "displayName": "chess" },
       { "platform": "ANDROID", "displayName": "chess-android", "package": "org.sebgod.chess" }
-    ]
+    ],
+    "ci": {
+      "subject": "repo:sebgod/chess:ref:refs/heads/main",
+      "repositoryId": "806944686",
+      "workflow": "sebgod/chess/.github/workflows/dotnet-desktop.yml@refs/heads/main",
+      "provider": "projects/481798974993/locations/global/workloadIdentityPools/github/providers/chess",
+      "serviceAccount": "chess-ci@chess-app-bce7a.iam.gserviceaccount.com"
+    }
   },
   "secrets": [
     { "name": "FIREBASE_CONFIG", "required": true, "why": "without it the web and Android builds ship with cloud play absent" },
-    { "name": "FIREBASE_TOKEN", "required": true, "why": "without it the rules job TESTS the rules and does not DEPLOY them" },
     { "name": "ANDROID_KEYSTORE_BASE64", "required": false, "why": "without it the aab job produces a debug-signed bundle Play will refuse" },
     { "name": "ANDROID_KEYSTORE_PASSWORD", "required": false, "why": "part of the upload-key set" },
     { "name": "ANDROID_KEY_ALIAS", "required": false, "why": "part of the upload-key set" },
