@@ -39,7 +39,7 @@ APIs, billing). Neither is a superset of the other, which is the actual reason b
 | Thing | Where | Trigger |
 |---|---|---|
 | Rules tested against the emulator | `rules` job, `.github/workflows/dotnet-desktop.yml` | every push and PR |
-| Rules **deployed** | same job | push to `main`, `FIREBASE_TOKEN` |
+| Rules **deployed** | `rules-upload` job, same workflow | push to `main`, [no stored key](#the-upload-has-no-stored-key-2026-12-29) |
 | `FIREBASE_CONFIG` injected into the web build | `pages.yml` | deploy |
 | `FIREBASE_CONFIG` injected into the Android bundle | `aab` job | push to `main` |
 | Bundle built, 16 KB alignment checked, upload-signed | `aab` job + `packaging/android/check-aab.ps1` | push to `main` |
@@ -141,14 +141,8 @@ since had logged
 ```
 
 which is the designed behaviour for a fork and exactly wrong for this repo — the live rules were
-whatever was last deployed by hand. Two commands fixed it:
-
-```bash
-npx firebase login:ci          # browser consent, prints a token, no console visit
-gh secret set FIREBASE_TOKEN   # reads stdin, echoes nothing
-```
-
-and the next push deployed for real:
+whatever was last deployed by hand. A token in the repository's secrets fixed it (it is gone again, see
+below), and the next push deployed for real:
 
 ```
 ✔  database: rules syntax for database chess-app-bce7a-default-rtdb is valid
@@ -158,11 +152,22 @@ and the next push deployed for real:
 That is the whole case for the audit script: the workflow said "deployed from CI", the secret list
 said otherwise, and nothing in between was going to notice.
 
-**Note that `login:ci` cannot run non-interactively** — it needs the consent screen, so it fails
-with `Cannot run login:ci in non-interactive mode` from any wrapper, an agent session included. The
-trap it sets is the obvious workaround: redirecting its output to a file parks an account-wide
-refresh token in the working tree, untracked and, until 2026-09-15, unignored. `*.token` and
-`*.secret` are in `.gitignore` for that reason.
+## The upload has no stored key (2026-12-29)
+
+`FIREBASE_TOKEN` was a login of the Firebase CLI in the repository's secrets. The upload does without one now:
+
+- GitHub signs who a run is. Google checks that against `firebase.ci` in `cloud.json` (this repository by its
+  number, the `main` branch, this workflow, a push or a start by hand) and gives the job a login of ten minutes.
+- The job is then the account `chess-ci`, which has no keys. It may upload the rules. Google has no smaller
+  right for that, so it can also read and write the database, and nothing else in the project.
+- `firebase/ci-login.mjs` asks for the login. `scripts/google-audit.ps1 -Provision` made the access, and the
+  audit reports when somebody has widened it.
+- The job is skipped in a fork. Here it uploads or it fails; it no longer passes without having uploaded.
+
+If it fails with *rejected by the attribute condition*, GitHub says something else about the run than
+`cloud.json` does, after a renamed repository or workflow for instance. Put it right there, then run
+`-Provision`. To take the access away, switch the provider `chess` off in the Google Cloud console (IAM,
+Workload Identity Federation).
 
 ## Running the audit
 
@@ -176,5 +181,5 @@ pwsh scripts/google-audit.ps1 -Strict      # non-zero exit if anything required 
 ```
 
 It never prints an API key, a database URL or a secret value — where a value has to be inspected
-(the Android package name inside the SDK config) only the verdict is printed. `gcloud` is optional;
-without it the billing-plan check reports UNKNOWN rather than guessing.
+(the Android package name inside the SDK config) only the verdict is printed. It needs a Firebase login
+(`npx firebase login` in `firebase/`), which stays in a file on that computer until `npx firebase logout`.
