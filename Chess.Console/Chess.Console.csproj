@@ -46,8 +46,11 @@
     <PropertyGroup>
       <_EnginePublishDir>$(IntermediateOutputPath)engine-publish/</_EnginePublishDir>
       <_EngineRidArg Condition="'$(RuntimeIdentifier)' != ''"> -r $(RuntimeIdentifier)</_EngineRidArg>
+      <!-- The engine ships beside this program and carries its version. CI passes the version to this publish
+           only, so the inner one is told it here. -->
+      <_EngineVersionArgs> -p:Version=$(Version) -p:FileVersion=$(FileVersion) -p:IncludeSourceRevisionInInformationalVersion=$(IncludeSourceRevisionInInformationalVersion)</_EngineVersionArgs>
     </PropertyGroup>
-    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../Chess.Engine/Chess.Engine.csproj&quot; -c $(Configuration)$(_EngineRidArg) -p:PublishAot=$(PublishAot) -o &quot;$(_EnginePublishDir.TrimEnd('/'))&quot;" />
+    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../Chess.Engine/Chess.Engine.csproj&quot; -c $(Configuration)$(_EngineRidArg)$(_EngineVersionArgs) -p:PublishAot=$(PublishAot) -o &quot;$(_EnginePublishDir.TrimEnd('/'))&quot;" />
     <ItemGroup>
       <EnginePublishFiles Include="$(_EnginePublishDir)chess-engine*" />
     </ItemGroup>
