@@ -31,7 +31,9 @@ export function login({ provider, serviceAccount }, { ACTIONS_ID_TOKEN_REQUEST_U
 // The CLI answers every refusal with "have you run firebase login?", and a stored login is not the cure. So the job asks once
 // here, where Google's own reason can be read.
 export async function tryOut({ audience, subject_token_type: subjectTokenType, token_url: trade, credential_source: { url, headers } }, ask = fetch) {
-  const { value: subjectToken } = await (await ask(url, { headers })).json();
+  const proof = await ask(url, { headers });
+  if (!proof.ok) throw new Error(`GitHub does not sign who this job is: HTTP ${proof.status}`);
+  const { value: subjectToken } = await proof.json();
   const answer = await ask(trade, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -42,7 +44,10 @@ export async function tryOut({ audience, subject_token_type: subjectTokenType, t
       audience, subjectToken, subjectTokenType,
     }),
   });
-  if (!answer.ok) throw new Error(`Google does not let this job in: ${(await answer.json()).error_description ?? `HTTP ${answer.status}`}`);
+  if (!answer.ok) {
+    const { error_description: why = `HTTP ${answer.status}` } = await answer.json().catch(() => ({}));
+    throw new Error(`Google does not let this job in: ${why}`);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

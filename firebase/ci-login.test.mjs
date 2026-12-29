@@ -20,9 +20,9 @@ test('it signs in as the account in cloud.json, for ten minutes', () => {
 });
 
 // GitHub's answer, then Google's.
-const world = (google) => {
+const world = (google, github = { ok: true, json: async () => ({ value: 'the-proof' }) }) => {
   const asked = [];
-  const answers = [{ ok: true, json: async () => ({ value: 'the-proof' }) }, google];
+  const answers = [github, google];
   return { asked, ask: async (url, options) => { asked.push({ url, ...options }); return answers[asked.length - 1]; } };
 };
 
@@ -33,7 +33,14 @@ test("a job Google refuses fails with Google's reason, and without the proof", a
     assert.doesNotMatch(error.message, /the-proof/);
     return true;
   });
-  await assert.rejects(tryOut(login(ci, job), world({ ok: false, status: 503, json: async () => ({}) }).ask), /HTTP 503/);
+});
+
+test('a page in place of an answer still says who failed', async () => {
+  const page = (status) => ({ ok: false, status, json: async () => JSON.parse('<html>') });
+  await assert.rejects(tryOut(login(ci, job), world(page(503)).ask), /Google does not let this job in: HTTP 503/);
+  const { asked, ask } = world({ ok: true }, page(403));
+  await assert.rejects(tryOut(login(ci, job), ask), /GitHub does not sign who this job is: HTTP 403/);
+  assert.equal(asked.length, 1);
 });
 
 test('a job Google takes goes on, having asked with the proof from GitHub', async () => {
