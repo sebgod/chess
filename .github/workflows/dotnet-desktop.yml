@@ -214,10 +214,11 @@ jobs:
   # seen.
   #
   # No key or token is stored for it. GitHub signs who a run is, and Google lets in this workflow on main and nothing else
-  # (`firebase.ci` in cloud.json, docs/google-ops.md). A fork has no project to upload to; here it is never skipped quietly.
+  # (`firebase.ci` in cloud.json, docs/google-ops.md). A fork has no project to upload to and skips it. This repository is told
+  # by its number, so that it does not start to skip when it is renamed: then the sign-in fails, and says so.
   rules-upload:
     needs: rules
-    if: github.repository == 'sebgod/chess' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.repository_id == '806944686' && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: chess-rules-upload

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { ci, login } from './ci-login.mjs';
@@ -23,7 +23,8 @@ test('a job that may not ask GitHub who it is gets no login', () => {
   assert.throws(() => login(ci, {}), /id-token: write/);
 });
 
-test('cloud.json names a workflow that is here', () => {
+test('cloud.json names a workflow that is here, and its upload is for the repository with that number', () => {
   const file = ci.workflow.replace(/^[^/]+\/[^/]+\//, '').replace(/@.*$/, '');
-  assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
+  const workflow = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  assert.match(workflow, new RegExp(`if: github\\.repository_id == '${ci.repositoryId}' && github\\.ref == 'refs/heads/main'`));
 });
