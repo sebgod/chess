@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { ci, login } from './ci-login.mjs';
+import { ci, login, tryOut } from './ci-login.mjs';
 
 const job = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github.example/token?api-version=2.0', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'of-this-job' };
 
@@ -17,6 +17,32 @@ test('it signs in as the account in cloud.json, for ten minutes', () => {
   const { service_account_impersonation_url: url, service_account_impersonation: login10 } = login(ci, job);
   assert.ok(url.endsWith(`/serviceAccounts/${ci.serviceAccount}:generateAccessToken`), url);
   assert.equal(login10.token_lifetime_seconds, 600);
+});
+
+// GitHub's answer, then Google's.
+const world = (google) => {
+  const asked = [];
+  const answers = [{ ok: true, json: async () => ({ value: 'the-proof' }) }, google];
+  return { asked, ask: async (url, options) => { asked.push({ url, ...options }); return answers[asked.length - 1]; } };
+};
+
+test("a job Google refuses fails with Google's reason, and without the proof", async () => {
+  const refusal = { ok: false, status: 400, json: async () => ({ error: 'unauthorized_client', error_description: 'The given credential is rejected by the attribute condition.' }) };
+  await assert.rejects(tryOut(login(ci, job), world(refusal).ask), (error) => {
+    assert.match(error.message, /does not let this job in: The given credential is rejected by the attribute condition/);
+    assert.doesNotMatch(error.message, /the-proof/);
+    return true;
+  });
+  await assert.rejects(tryOut(login(ci, job), world({ ok: false, status: 503, json: async () => ({}) }).ask), /HTTP 503/);
+});
+
+test('a job Google takes goes on, having asked with the proof from GitHub', async () => {
+  const { asked, ask } = world({ ok: true });
+  await tryOut(login(ci, job), ask);
+  assert.equal(asked[0].headers.Authorization, 'Bearer of-this-job');
+  assert.equal(asked[1].url, 'https://sts.googleapis.com/v1/token');
+  const { audience, subjectToken } = JSON.parse(asked[1].body);
+  assert.deepEqual([audience, subjectToken], [`//iam.googleapis.com/${ci.provider}`, 'the-proof']);
 });
 
 test('a job that may not ask GitHub who it is gets no login', () => {
