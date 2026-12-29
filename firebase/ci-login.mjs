@@ -28,9 +28,28 @@ export function login({ provider, serviceAccount }, { ACTIONS_ID_TOKEN_REQUEST_U
   };
 }
 
+// The CLI answers every refusal with "have you run firebase login?", and a stored login is not the cure. So the job asks once
+// here, where Google's own reason can be read.
+export async function tryOut({ audience, subject_token_type: subjectTokenType, token_url: trade, credential_source: { url, headers } }, ask = fetch) {
+  const { value: subjectToken } = await (await ask(url, { headers })).json();
+  const answer = await ask(trade, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      grantType: 'urn:ietf:params:oauth:grant-type:token-exchange',
+      requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token',
+      scope: 'https://www.googleapis.com/auth/cloud-platform',
+      audience, subjectToken, subjectTokenType,
+    }),
+  });
+  if (!answer.ok) throw new Error(`Google does not let this job in: ${(await answer.json()).error_description ?? `HTTP ${answer.status}`}`);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const signIn = login(ci, process.env);
+  await tryOut(signIn);
   // The runner empties this folder when the job ends.
   const file = join(process.env.RUNNER_TEMP, 'google-login.json');
-  writeFileSync(file, JSON.stringify(login(ci, process.env)));
+  writeFileSync(file, JSON.stringify(signIn));
   appendFileSync(process.env.GITHUB_ENV, `GOOGLE_APPLICATION_CREDENTIALS=${file}\n`);
 }

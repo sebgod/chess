@@ -164,10 +164,13 @@ said otherwise, and nothing in between was going to notice.
   audit reports when somebody has widened it.
 - The job is skipped in a fork. Here it uploads or it fails; it no longer passes without having uploaded.
 
-If it fails with *rejected by the attribute condition*, GitHub says something else about the run than
-`cloud.json` does, after a renamed repository or workflow for instance. Put it right there, then run
-`-Provision`. To take the access away, switch the provider `chess` off in the Google Cloud console (IAM,
-Workload Identity Federation).
+If its `ci-login.mjs` step says *rejected by the attribute condition*, GitHub says something else about the
+run than `cloud.json` does, after a renamed repository or workflow for instance. Put it right there, then run
+`-Provision`. If the upload itself asks *have you run firebase login?*, Google let the run in but refused it the
+account `chess-ci`: run the audit. A stored login is the cure for neither.
+
+To take the access away, switch the provider `chess` off in the Google Cloud console (IAM, Workload Identity
+Federation).
 
 ## Running the audit
 
